@@ -59,84 +59,155 @@
 
     <article id="reader-content" class="reader-content"></article>
 
-    <!-- Reader dock (regular): Contents / Listen / Bookmark+ / Bookmarks -->
-    <div class="float-dock reader-dock" id="reader-dock">
-      <button id="view-contents-btn" class="pill pill-ghost" aria-label="Table of contents">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/>
-          <line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>
-        </svg>
-      </button>
-      <button id="listen-btn" class="pill pill-primary" aria-label="Listen">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <polygon points="5 3 19 12 5 21 5 3"/>
-        </svg>
-        <span>Listen</span>
-      </button>
-      <button id="add-bookmark-btn" class="pill pill-ghost" aria-label="Add bookmark here">
-        <svg id="bookmark-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>
-        </svg>
-      </button>
-      <button id="view-bookmarks-btn" class="pill pill-ghost" aria-label="Open bookmarks">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>
-        </svg>
-        <span id="bookmark-count" class="count">0</span>
-      </button>
-    </div>
-
-    <!-- Audio bar (replaces reader dock while listening) -->
-    <div id="audio-bar" class="audio-bar" hidden>
-      <div class="audio-top">
+    <!-- Persistent control panel (always visible while reading a book) -->
+    <div id="control-panel" class="control-panel">
+      <!-- Chapter + progress (only when listening) -->
+      <div id="audio-meta" class="audio-meta" hidden>
         <p class="audio-chapter-label" id="audio-chapter-label">—</p>
         <p class="audio-sentence-pos" id="audio-sentence-pos">—</p>
       </div>
-      <div class="audio-progress">
-        <div class="audio-progress-bar">
-          <div id="audio-progress-fill" class="audio-progress-fill"></div>
-        </div>
+      <div id="audio-progress" class="audio-progress" hidden>
+        <div class="audio-progress-bar"><div id="audio-progress-fill" class="audio-progress-fill"></div></div>
       </div>
-      <div class="audio-controls">
-        <button id="audio-sleep-btn" class="audio-ctrl" aria-label="Sleep timer">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+
+      <!-- Main audio control row -->
+      <div class="panel-row panel-audio">
+        <button id="audio-sleep-btn" class="panel-ctrl" aria-label="Sleep timer">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>
           </svg>
-          <span class="audio-ctrl-label" id="audio-sleep-label"></span>
+          <span class="panel-ctrl-sub" id="audio-sleep-label"></span>
         </button>
-        <button id="audio-skip-back-btn" class="audio-ctrl" aria-label="Skip back 15 seconds">
-          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <button id="audio-skip-back-btn" class="panel-ctrl" aria-label="Skip back 15 seconds">
+          <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M3 12a9 9 0 1 0 3-6.7"/><polyline points="3 4 3 10 9 10"/>
           </svg>
-          <span class="audio-skip-num">15</span>
+          <span class="skip-num">15</span>
         </button>
-        <button id="audio-play-btn" class="audio-play" aria-label="Play / Pause">
-          <svg id="audio-play-icon" width="30" height="30" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true">
+        <button id="audio-play-btn" class="panel-play" aria-label="Play / Pause">
+          <svg id="audio-play-icon" width="32" height="32" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true">
             <polygon points="6 4 20 12 6 20 6 4"/>
           </svg>
         </button>
-        <button id="audio-skip-fwd-btn" class="audio-ctrl" aria-label="Skip forward 15 seconds">
-          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <button id="audio-skip-fwd-btn" class="panel-ctrl" aria-label="Skip forward 15 seconds">
+          <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M21 12a9 9 0 1 1-3-6.7"/><polyline points="21 4 21 10 15 10"/>
           </svg>
-          <span class="audio-skip-num">15</span>
+          <span class="skip-num">15</span>
         </button>
-        <button id="audio-speed-btn" class="audio-ctrl" aria-label="Playback speed">
-          <span id="audio-speed-label">1.0×</span>
+        <button id="audio-speed-btn" class="panel-ctrl" aria-label="Playback speed">
+          <span id="audio-speed-label" class="panel-ctrl-text">1.0×</span>
         </button>
       </div>
-      <button id="audio-close-btn" class="audio-close" aria-label="Stop listening">
-        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
-        </svg>
-      </button>
+
+      <!-- Secondary row: bookmark + kebab -->
+      <div class="panel-row panel-secondary">
+        <button id="add-bookmark-btn" class="panel-sec" aria-label="Add bookmark here">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>
+          </svg>
+          <span>Bookmark</span>
+        </button>
+        <button id="menu-btn" class="panel-sec" aria-label="More">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="currentColor" stroke="none" aria-hidden="true">
+            <circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/>
+          </svg>
+          <span>More</span>
+        </button>
+      </div>
     </div>
   </section>
 
 
-  <!-- ===== BOOKMARKS SHEET ===== -->
+  <!-- ===== SHEETS ===== -->
   <div id="sheet-backdrop" class="sheet-backdrop" hidden></div>
 
+  <!-- Kebab menu (More) -->
+  <div id="menu-sheet" class="sheet" hidden>
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="sheet-head menu-head">
+      <div class="menu-head-book">
+        <div class="menu-cover" id="menu-cover"></div>
+        <div class="menu-head-info">
+          <p class="menu-book-title" id="menu-book-title">Book</p>
+          <p class="menu-book-count" id="menu-book-count">—</p>
+        </div>
+      </div>
+      <button class="icon-btn close-sheet-btn" aria-label="Close">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+        </svg>
+      </button>
+    </div>
+
+    <!-- Big tiles row -->
+    <div class="menu-tiles">
+      <button class="menu-tile" data-menu="contents">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/>
+          <line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/>
+        </svg>
+        <span>Chapters</span>
+      </button>
+      <button class="menu-tile" data-menu="bookmarks">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>
+        </svg>
+        <span>Bookmarks</span>
+      </button>
+      <button class="menu-tile" data-menu="search">
+        <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
+        </svg>
+        <span>Search</span>
+      </button>
+    </div>
+
+    <!-- List rows -->
+    <ul class="menu-list">
+      <li class="menu-row" data-menu="mood">
+        <svg class="menu-row-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="12" cy="12" r="10"/>
+          <path d="M8 14s1.5 2 4 2 4-2 4-2"/>
+          <line x1="9" y1="9" x2="9.01" y2="9"/>
+          <line x1="15" y1="9" x2="15.01" y2="9"/>
+        </svg>
+        <span class="menu-row-label">Mood reading</span>
+        <span class="menu-row-aux">
+          <label class="switch">
+            <input type="checkbox" id="mood-toggle">
+            <span class="switch-track"></span>
+          </label>
+        </span>
+      </li>
+      <li class="menu-row" data-menu="voice">
+        <svg class="menu-row-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+          <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+          <line x1="12" y1="19" x2="12" y2="23"/>
+          <line x1="8" y1="23" x2="16" y2="23"/>
+        </svg>
+        <span class="menu-row-label">Change voice</span>
+        <span class="menu-row-aux muted" id="menu-voice-aux">Amy (US)</span>
+        <svg class="menu-row-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="9 18 15 12 9 6"/>
+        </svg>
+      </li>
+      <li class="menu-row" data-menu="text">
+        <svg class="menu-row-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="4 7 4 4 20 4 20 7"/>
+          <line x1="9" y1="20" x2="15" y2="20"/>
+          <line x1="12" y1="4" x2="12" y2="20"/>
+        </svg>
+        <span class="menu-row-label">Text size &amp; theme</span>
+        <svg class="menu-row-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="9 18 15 12 9 6"/>
+        </svg>
+      </li>
+    </ul>
+  </div>
+
+  <!-- Bookmarks sheet -->
   <div id="bookmarks-sheet" class="sheet" hidden>
     <div class="sheet-handle" aria-hidden="true"></div>
     <div class="sheet-head">
@@ -151,11 +222,11 @@
     <p id="bookmarks-empty" class="sheet-empty" hidden>No bookmarks yet.</p>
   </div>
 
-  <!-- ===== CONTENTS SHEET ===== -->
+  <!-- Contents sheet -->
   <div id="contents-sheet" class="sheet" hidden>
     <div class="sheet-handle" aria-hidden="true"></div>
     <div class="sheet-head">
-      <h3 class="sheet-title">Contents</h3>
+      <h3 class="sheet-title">Chapters</h3>
       <button class="icon-btn close-sheet-btn" aria-label="Close">
         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
           <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
@@ -166,7 +237,7 @@
     <p id="contents-empty" class="sheet-empty" hidden>No chapters detected.</p>
   </div>
 
-  <!-- ===== VOICE DOWNLOAD SHEET ===== -->
+  <!-- Voice download sheet -->
   <div id="voice-sheet" class="sheet sheet-voice" hidden>
     <div class="sheet-handle" aria-hidden="true"></div>
     <div class="sheet-head">
@@ -189,7 +260,7 @@
     </div>
   </div>
 
-  <!-- ===== SLEEP TIMER SHEET ===== -->
+  <!-- Sleep sheet -->
   <div id="sleep-sheet" class="sheet" hidden>
     <div class="sheet-handle" aria-hidden="true"></div>
     <div class="sheet-head">
@@ -209,7 +280,7 @@
     </div>
   </div>
 
-  <!-- ===== SPEED SHEET ===== -->
+  <!-- Speed sheet -->
   <div id="speed-sheet" class="sheet" hidden>
     <div class="sheet-handle" aria-hidden="true"></div>
     <div class="sheet-head">
@@ -227,6 +298,59 @@
       <button class="speed-chip" data-speed="1.5">1.5×</button>
       <button class="speed-chip" data-speed="1.8">1.8×</button>
     </div>
+  </div>
+
+  <!-- Search sheet (placeholder) -->
+  <div id="search-sheet" class="sheet" hidden>
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="sheet-head">
+      <h3 class="sheet-title">Search</h3>
+      <button class="icon-btn close-sheet-btn" aria-label="Close">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+        </svg>
+      </button>
+    </div>
+    <p class="sheet-empty">Coming soon.</p>
+  </div>
+
+  <!-- Voice picker sheet (placeholder) -->
+  <div id="voice-picker-sheet" class="sheet" hidden>
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="sheet-head">
+      <h3 class="sheet-title">Voice</h3>
+      <button class="icon-btn close-sheet-btn" aria-label="Close">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+        </svg>
+      </button>
+    </div>
+    <ul class="voice-list">
+      <li class="voice-item is-active">
+        <div class="voice-info"><p class="voice-name">Amy</p><p class="voice-meta">US English · currently installed</p></div>
+      </li>
+      <li class="voice-item muted">
+        <div class="voice-info"><p class="voice-name">Ryan</p><p class="voice-meta">US English · available (coming soon)</p></div>
+      </li>
+      <li class="voice-item muted">
+        <div class="voice-info"><p class="voice-name">Alan</p><p class="voice-meta">UK English · available (coming soon)</p></div>
+      </li>
+    </ul>
+    <p class="sheet-empty">Voice switching lands in a later update.</p>
+  </div>
+
+  <!-- Text/theme sheet (placeholder) -->
+  <div id="text-sheet" class="sheet" hidden>
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="sheet-head">
+      <h3 class="sheet-title">Text &amp; theme</h3>
+      <button class="icon-btn close-sheet-btn" aria-label="Close">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+        </svg>
+      </button>
+    </div>
+    <p class="sheet-empty">Coming in Step 9 (Polish).</p>
   </div>
 
   <!-- Toast -->

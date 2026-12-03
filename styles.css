@@ -1,5 +1,5 @@
 /* ========================================================================
-   Sonora — Step 2b: reader-first listening, no podcast screen.
+   Sonora — Step 2c: persistent control panel + kebab menu
    ======================================================================== */
 
 :root {
@@ -14,6 +14,7 @@
   --accent-on:     #ffffff;
   --accent-hi:     #c6a265;
   --highlight:     #f3e9c8;
+  --success:       #4a8b58;
   --danger:        #c74b4b;
   --radius-pill:   999px;
   --radius-card:   20px;
@@ -49,8 +50,8 @@ body {
   padding: 2rem 1.25rem 7rem;
   min-height: 100vh;
 }
-.view-reader { padding: 1rem 1.25rem 7rem; }
-.view-reader.is-listening { padding-bottom: 14rem; }
+.view-reader { padding: 1rem 1.25rem 14rem; }  /* bottom room for persistent panel */
+.view-reader.is-listening { padding-bottom: 18rem; }
 
 /* ---- Wordmark ---- */
 .library-head { text-align: center; margin-bottom: 2rem; }
@@ -78,25 +79,12 @@ body {
   font-size: 0.98rem;
   font-weight: 500;
   cursor: pointer;
-  transition: transform 0.08s ease, background 0.15s ease, box-shadow 0.15s ease, color 0.15s ease;
 }
-.pill:active { transform: scale(0.97); }
-
 .pill-primary {
   background: var(--accent);
   color: var(--accent-on);
   box-shadow: var(--shadow-md);
 }
-.pill-primary:hover { background: #000; }
-
-.pill-ghost {
-  background: var(--surface);
-  color: var(--text);
-  border: 1px solid var(--border);
-  box-shadow: var(--shadow-sm);
-}
-.pill-ghost:hover { background: #fafaf8; }
-
 .icon-btn {
   display: inline-flex; align-items: center; justify-content: center;
   width: var(--tap-min); height: var(--tap-min);
@@ -108,33 +96,26 @@ body {
 .icon-btn:hover { background: rgba(0,0,0,0.05); }
 .icon-btn:active { transform: scale(0.95); }
 
-/* ---- Float dock ---- */
+/* ---- Float dock (library) ---- */
 .float-dock {
   position: fixed;
   left: 0; right: 0;
   bottom: calc(env(safe-area-inset-bottom, 0) + 1rem);
   display: flex; justify-content: center;
-  gap: 0.4rem;
-  z-index: 50;
-  pointer-events: none;
+  gap: 0.4rem; z-index: 50;
   padding: 0 0.75rem;
+  pointer-events: none;
 }
 .float-dock > * { pointer-events: auto; }
-.reader-dock .pill-ghost,
-.reader-dock .pill-primary { font-size: 0.9rem; padding: 0 0.95rem; min-height: 44px; }
-#view-contents-btn, #add-bookmark-btn { width: 44px; padding: 0; }
 
 /* ---- Status / Toast ---- */
 .status { min-height: 1rem; text-align: center; font-size: 0.9rem; color: var(--text-muted); margin-bottom: 1rem; }
 .status.error { color: var(--danger); }
-
 .toast {
   position: fixed;
-  left: 50%;
-  transform: translateX(-50%);
-  bottom: calc(env(safe-area-inset-bottom, 0) + 5.5rem);
-  background: var(--text);
-  color: var(--accent-on);
+  left: 50%; transform: translateX(-50%);
+  bottom: calc(env(safe-area-inset-bottom, 0) + 11rem);
+  background: var(--text); color: var(--accent-on);
   font-size: 0.92rem;
   padding: 0.7rem 1.1rem;
   border-radius: var(--radius-pill);
@@ -148,13 +129,12 @@ body {
 }
 
 /* ========================================================================
-   Library — book list
+   Library (unchanged from Step 2b)
    ======================================================================== */
 .book-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.75rem; }
 .book-item {
   display: flex; align-items: center; gap: 1rem;
-  background: var(--surface);
-  border-radius: var(--radius-card);
+  background: var(--surface); border-radius: var(--radius-card);
   padding: 0.85rem 0.95rem 0.85rem 0.85rem;
   box-shadow: var(--shadow-sm);
   cursor: pointer;
@@ -187,7 +167,6 @@ body {
   display: flex; align-items: center; justify-content: center;
 }
 .book-delete:hover { color: var(--danger); background: rgba(199,75,75,0.08); }
-
 .empty-state { margin-top: 4rem; text-align: center; color: var(--text-muted); }
 .empty-icon { margin-bottom: 1rem; color: var(--text-subtle); }
 .empty-title { font-size: 1.1rem; font-weight: 500; margin: 0 0 0.35rem; color: var(--text); }
@@ -257,19 +236,12 @@ body {
   background-repeat: no-repeat; background-position: center;
   opacity: 0.8;
 }
-.reader-content p {
-  margin: 0 0 1.1rem;
-  text-align: justify;
-  text-indent: 1.3em;
-  hyphens: auto;
-}
+.reader-content p { margin: 0 0 1.1rem; text-align: justify; text-indent: 1.3em; hyphens: auto; }
 .reader-content p:first-of-type { text-indent: 0; }
 .reader-content p.marked-bookmark {
   background: linear-gradient(180deg, transparent 60%, var(--highlight) 60%);
   transition: background 0.3s ease;
 }
-
-/* When listening: dim non-active text, highlight active sentence */
 .view-reader.is-listening .reader-content p,
 .view-reader.is-listening .reader-content h2 {
   color: var(--text-subtle);
@@ -279,13 +251,10 @@ body {
   color: var(--text);
   background: var(--highlight);
   border-radius: 3px;
-  box-decoration-break: clone;
-  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone; -webkit-box-decoration-break: clone;
   padding: 0.05em 0.1em;
   transition: background 0.3s ease, color 0.3s ease;
 }
-
-/* Chapter break */
 .chapter-break {
   display: flex; align-items: center; justify-content: center;
   gap: 0.75rem;
@@ -298,61 +267,45 @@ body {
   content: ""; flex: 0 0 48px; height: 1px; background: var(--divider);
 }
 
-.count {
-  display: inline-block;
-  background: var(--divider); color: var(--text-muted);
-  font-size: 0.78rem; font-weight: 600;
-  padding: 0.1rem 0.5rem; border-radius: 999px;
-}
-
 /* ========================================================================
-   AUDIO BAR  — replaces reader dock while listening
+   CONTROL PANEL — persistent bottom panel in reader view
    ======================================================================== */
-.audio-bar {
+.control-panel {
   position: fixed;
   left: 0; right: 0;
   bottom: 0;
   background: var(--surface);
-  padding: 0.85rem 1rem calc(env(safe-area-inset-bottom, 0) + 1rem);
-  box-shadow: 0 -4px 16px rgba(0,0,0,0.08), 0 -1px 0 var(--divider);
+  padding: 0.75rem 1rem calc(env(safe-area-inset-bottom, 0) + 0.65rem);
+  box-shadow: 0 -2px 16px rgba(0,0,0,0.06), 0 -1px 0 var(--divider);
   z-index: 70;
   max-width: 720px;
   margin: 0 auto;
 }
 @media (min-width: 720px) {
-  .audio-bar {
-    left: 50%;
-    right: auto;
+  .control-panel {
+    left: 50%; right: auto;
     transform: translateX(-50%);
     border-radius: var(--radius-card) var(--radius-card) 0 0;
   }
 }
 
-.audio-top {
+.audio-meta {
   display: flex; justify-content: space-between;
   gap: 0.75rem;
   margin-bottom: 0.4rem;
 }
 .audio-chapter-label {
-  margin: 0;
-  font-size: 0.82rem;
-  font-weight: 500;
+  margin: 0; font-size: 0.8rem; font-weight: 500;
   color: var(--text);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  flex: 1;
-  letter-spacing: -0.005em;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  flex: 1; letter-spacing: -0.005em;
 }
 .audio-sentence-pos {
-  margin: 0;
-  font-size: 0.75rem;
-  color: var(--text-subtle);
-  flex-shrink: 0;
-  letter-spacing: 0.02em;
+  margin: 0; font-size: 0.72rem; color: var(--text-subtle);
+  flex-shrink: 0; letter-spacing: 0.02em;
 }
 
-.audio-progress { margin-bottom: 0.65rem; }
+.audio-progress { margin-bottom: 0.55rem; }
 .audio-progress-bar {
   height: 3px; width: 100%;
   background: var(--divider); border-radius: 999px; overflow: hidden;
@@ -363,66 +316,75 @@ body {
   transition: width 0.25s ease;
 }
 
-.audio-controls {
-  display: flex;
-  align-items: center;
+.panel-row {
+  display: flex; align-items: center;
+}
+.panel-audio {
   justify-content: space-between;
   gap: 0.25rem;
+  margin-bottom: 0.3rem;
 }
-.audio-ctrl {
+.panel-ctrl {
   position: relative;
   display: flex; align-items: center; justify-content: center;
   width: 48px; height: 48px;
   background: transparent; border: none;
   color: var(--text); cursor: pointer;
   border-radius: 50%;
-  font-family: inherit;
-  font-size: 0.8rem;
-  font-weight: 600;
+  font-family: inherit; font-size: 0.85rem; font-weight: 600;
   transition: background 0.15s ease, transform 0.08s ease;
 }
-.audio-ctrl:hover { background: rgba(0,0,0,0.05); }
-.audio-ctrl:active { transform: scale(0.95); }
-.audio-skip-num {
+.panel-ctrl:hover { background: rgba(0,0,0,0.05); }
+.panel-ctrl:active { transform: scale(0.95); }
+.panel-ctrl-sub {
+  position: absolute;
+  bottom: -2px; left: 50%; transform: translateX(-50%);
+  font-size: 0.6rem; color: var(--text-subtle);
+  white-space: nowrap;
+}
+.panel-ctrl-text {
+  font-size: 0.85rem; font-weight: 600; letter-spacing: -0.01em;
+}
+.skip-num {
   position: absolute; inset: 0;
   display: flex; align-items: center; justify-content: center;
   font-size: 0.62rem; font-weight: 700; letter-spacing: -0.02em;
 }
-.audio-ctrl-label {
-  position: absolute;
-  bottom: -2px; left: 50%;
-  transform: translateX(-50%);
-  font-size: 0.6rem;
-  color: var(--text-subtle);
-  white-space: nowrap;
-}
 
-.audio-play {
+.panel-play {
   width: 60px; height: 60px;
   border-radius: 50%;
-  background: var(--accent);
-  color: var(--accent-on);
+  background: var(--accent); color: var(--accent-on);
   border: none; cursor: pointer;
   display: flex; align-items: center; justify-content: center;
   box-shadow: var(--shadow-md);
   transition: transform 0.08s ease, background 0.15s ease;
 }
-.audio-play:hover  { background: #000; }
-.audio-play:active { transform: scale(0.96); }
-.audio-play.is-buffering { background: var(--text-muted); cursor: wait; }
+.panel-play:hover  { background: #000; }
+.panel-play:active { transform: scale(0.96); }
+.panel-play.is-buffering { background: var(--text-muted); cursor: wait; }
 
-.audio-close {
-  position: absolute;
-  top: 0.3rem;
-  right: 0.3rem;
-  width: 32px; height: 32px;
-  background: transparent; border: none;
-  color: var(--text-subtle);
-  cursor: pointer;
-  border-radius: 50%;
-  display: flex; align-items: center; justify-content: center;
+.panel-secondary {
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-top: 0.3rem;
+  border-top: 1px solid var(--divider);
 }
-.audio-close:hover { color: var(--text); background: rgba(0,0,0,0.05); }
+.panel-sec {
+  flex: 1;
+  display: inline-flex; align-items: center; justify-content: center;
+  gap: 0.45rem;
+  min-height: 42px;
+  background: transparent; border: none;
+  color: var(--text-muted); cursor: pointer;
+  font-family: inherit; font-size: 0.88rem; font-weight: 500;
+  border-radius: 10px;
+  padding: 0 0.5rem;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+.panel-sec:hover  { background: rgba(0,0,0,0.04); color: var(--text); }
+.panel-sec:active { transform: scale(0.98); }
+.panel-sec svg { color: var(--text-muted); }
 
 /* ========================================================================
    Bottom sheets
@@ -441,7 +403,7 @@ body {
   background: var(--surface);
   border-radius: var(--radius-sheet) var(--radius-sheet) 0 0;
   padding: 0.75rem 1.25rem calc(env(safe-area-inset-bottom, 0) + 1.5rem);
-  max-height: 80vh;
+  max-height: 85vh;
   overflow-y: auto;
   box-shadow: var(--shadow-lg);
   z-index: 200;
@@ -459,6 +421,81 @@ body {
 .sheet-title { font-size: 1.1rem; font-weight: 600; margin: 0; letter-spacing: -0.01em; }
 .sheet-empty { color: var(--text-muted); text-align: center; padding: 2rem 1rem; font-size: 0.95rem; margin: 0; }
 
+/* ===== Kebab menu sheet ===== */
+.menu-head { align-items: flex-start; margin-bottom: 1.2rem; }
+.menu-head-book { display: flex; align-items: center; gap: 0.75rem; flex: 1; min-width: 0; padding-top: 0.25rem; }
+.menu-cover {
+  flex: 0 0 48px; width: 48px; height: 64px;
+  border-radius: 8px; overflow: hidden;
+  background: linear-gradient(135deg, #eeece6, #e3e0d6);
+  color: var(--text-muted);
+  font-family: var(--font-serif); font-weight: 500; font-size: 1.3rem;
+  display: flex; align-items: center; justify-content: center;
+}
+.menu-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.menu-head-info { min-width: 0; flex: 1; }
+.menu-book-title {
+  margin: 0; font-size: 1rem; font-weight: 600; letter-spacing: -0.01em;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.menu-book-count { margin: 0.1rem 0 0; font-size: 0.78rem; color: var(--text-subtle); }
+
+.menu-tiles {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.6rem;
+  margin-bottom: 1rem;
+}
+.menu-tile {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  padding: 0.95rem 0.5rem;
+  display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 0.4rem;
+  font-family: inherit; font-size: 0.82rem; font-weight: 500;
+  color: var(--text);
+  cursor: pointer;
+  transition: background 0.15s ease, transform 0.08s ease;
+}
+.menu-tile:hover { background: #ecebe5; }
+.menu-tile:active { transform: scale(0.97); }
+
+.menu-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 0.25rem; }
+.menu-row {
+  display: flex; align-items: center;
+  gap: 0.85rem;
+  padding: 0.9rem 0.5rem;
+  border-radius: 10px;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+.menu-row:hover { background: var(--bg); }
+.menu-row-icon { color: var(--text-muted); flex: 0 0 auto; }
+.menu-row-label { flex: 1; font-size: 0.98rem; font-weight: 500; }
+.menu-row-aux { font-size: 0.88rem; color: var(--text-muted); }
+.menu-row-aux.muted { color: var(--text-subtle); }
+.menu-row-chevron { color: var(--text-subtle); flex: 0 0 auto; }
+
+/* ===== Switch (iOS-ish) ===== */
+.switch { position: relative; display: inline-block; width: 44px; height: 26px; }
+.switch input { opacity: 0; width: 0; height: 0; }
+.switch-track {
+  position: absolute; cursor: pointer; inset: 0;
+  background: var(--divider); border-radius: 999px;
+  transition: background 0.2s ease;
+}
+.switch-track::before {
+  content: ""; position: absolute;
+  height: 22px; width: 22px; left: 2px; top: 2px;
+  background: #fff; border-radius: 50%;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.15);
+  transition: transform 0.2s ease;
+}
+.switch input:checked + .switch-track { background: var(--success); }
+.switch input:checked + .switch-track::before { transform: translateX(18px); }
+
+/* ===== Bookmarks / contents / chips ===== */
 .bookmarks-list, .contents-list {
   list-style: none; padding: 0; margin: 0;
   display: flex; flex-direction: column; gap: 0.5rem;
@@ -466,8 +503,7 @@ body {
 .bookmark-item, .contents-item {
   display: flex; align-items: center; gap: 0.75rem;
   padding: 0.9rem 1rem;
-  background: var(--bg);
-  border-radius: 14px;
+  background: var(--bg); border-radius: 14px;
   cursor: pointer;
 }
 .bookmark-item:hover, .contents-item:hover { background: #ecebe5; }
@@ -489,8 +525,7 @@ body {
 .bookmark-play, .bookmark-del {
   background: transparent; border: none;
   color: var(--text-subtle);
-  padding: 0.5rem;
-  cursor: pointer;
+  padding: 0.5rem; cursor: pointer;
   display: flex; align-items: center; justify-content: center;
   border-radius: 50%;
   transition: color 0.15s ease, background 0.15s ease;
@@ -498,9 +533,20 @@ body {
 .bookmark-play:hover { color: var(--text); background: rgba(0,0,0,0.05); }
 .bookmark-del:hover  { color: var(--danger); background: rgba(199,75,75,0.08); }
 
-/* ========================================================================
-   Voice download sheet
-   ======================================================================== */
+/* Voice list in picker */
+.voice-list { list-style: none; margin: 0 0 1rem; padding: 0; display: flex; flex-direction: column; gap: 0.5rem; }
+.voice-item {
+  display: flex; align-items: center;
+  padding: 0.9rem 1rem;
+  background: var(--bg); border-radius: 14px;
+}
+.voice-item.is-active { background: #ecebe5; outline: 1px solid var(--border); }
+.voice-item.muted { opacity: 0.5; }
+.voice-info { flex: 1; min-width: 0; }
+.voice-name { font-weight: 500; margin: 0 0 0.2rem; font-size: 0.98rem; }
+.voice-meta { font-size: 0.8rem; color: var(--text-subtle); margin: 0; }
+
+/* ===== Voice download sheet ===== */
 .sheet-voice .voice-body { text-align: center; padding: 0.5rem 0 0.5rem; }
 .voice-intro { font-size: 1rem; color: var(--text); margin: 0 0 0.75rem; line-height: 1.45; }
 .voice-detail { font-size: 0.9rem; color: var(--text-muted); margin: 0 0 1.25rem; }
@@ -512,53 +558,41 @@ body {
 }
 .voice-progress-fill {
   height: 100%; width: 0%;
-  background: var(--accent);
-  border-radius: inherit;
+  background: var(--accent); border-radius: inherit;
   transition: width 0.25s ease;
 }
 .voice-progress-text { font-size: 0.85rem; color: var(--text-muted); margin: 0.5rem 0 0; }
 .voice-fine { font-size: 0.78rem; color: var(--text-subtle); margin: 1rem 0 0; }
 
-/* ========================================================================
-   Sleep + Speed chips
-   ======================================================================== */
+/* ===== Chip sheets ===== */
 .sleep-chips, .speed-chips {
   display: flex; flex-wrap: wrap; gap: 0.5rem;
   margin: 0.5rem 0 0.5rem;
 }
 .sleep-chip, .speed-chip {
   flex: 1 0 calc(33% - 0.5rem);
-  min-width: 90px;
-  min-height: 48px;
-  background: var(--bg);
-  border: 1px solid var(--border);
+  min-width: 90px; min-height: 48px;
+  background: var(--bg); border: 1px solid var(--border);
   border-radius: 14px;
-  font-family: inherit;
-  font-size: 0.95rem;
-  font-weight: 500;
-  color: var(--text);
-  cursor: pointer;
+  font-family: inherit; font-size: 0.95rem; font-weight: 500;
+  color: var(--text); cursor: pointer;
   padding: 0 0.75rem;
 }
 .sleep-chip:active, .speed-chip:active { transform: scale(0.97); }
 .sleep-chip.is-active, .speed-chip.is-active {
-  background: var(--accent);
-  color: var(--accent-on);
-  border-color: var(--accent);
+  background: var(--accent); color: var(--accent-on); border-color: var(--accent);
 }
 .sleep-chip.sleep-off { color: var(--text-muted); }
 
 /* ---- Small-phone tweaks ---- */
 @media (max-width: 380px) {
   .view         { padding: 1.5rem 1rem 7rem; }
-  .pill         { font-size: 0.94rem; padding: 0 1.1rem; }
-  .reader-dock .pill-ghost,
-  .reader-dock .pill-primary { font-size: 0.82rem; padding: 0 0.8rem; }
+  .view-reader  { padding-left: 1rem; padding-right: 1rem; }
   .reader-content { font-size: 1.15rem; }
   .wordmark     { font-size: 1.45rem; }
   .book-cover   { flex-basis: 56px; width: 56px; height: 74px; }
   .reader-cover { width: 150px; height: 200px; line-height: 200px; font-size: 3.6rem; }
-  .audio-ctrl   { width: 44px; height: 44px; }
-  .audio-play   { width: 54px; height: 54px; }
-  .audio-close  { top: 0.15rem; right: 0.15rem; }
+  .panel-ctrl   { width: 44px; height: 44px; }
+  .panel-play   { width: 54px; height: 54px; }
+  .menu-tile    { font-size: 0.76rem; padding: 0.8rem 0.3rem; }
 }

@@ -1,5 +1,5 @@
 /**
- * Sonora — Step 2b: reader-first listening (no podcast screen).
+ * Sonora — Step 2c: persistent control panel + kebab menu + mood placeholder.
  */
 (function () {
   const $ = (sel) => document.querySelector(sel);
@@ -17,15 +17,10 @@
   const readerContent  = $('#reader-content');
   const backBtn        = $('#back-btn');
 
-  const readerDock     = $('#reader-dock');
-  const listenBtn      = $('#listen-btn');
-  const addBookmarkBtn = $('#add-bookmark-btn');
-  const viewBookmarksBtn = $('#view-bookmarks-btn');
-  const viewContentsBtn  = $('#view-contents-btn');
-  const bookmarkCount  = $('#bookmark-count');
-
-  // Audio bar
-  const audioBar       = $('#audio-bar');
+  // Persistent control panel
+  const controlPanel   = $('#control-panel');
+  const audioMeta      = $('#audio-meta');
+  const audioProgress  = $('#audio-progress');
   const audioChapterLabel = $('#audio-chapter-label');
   const audioSentencePos  = $('#audio-sentence-pos');
   const audioProgressFill = $('#audio-progress-fill');
@@ -37,10 +32,16 @@
   const audioSpeedLabel = $('#audio-speed-label');
   const audioSleepBtn  = $('#audio-sleep-btn');
   const audioSleepLabel = $('#audio-sleep-label');
-  const audioCloseBtn  = $('#audio-close-btn');
+  const addBookmarkBtn = $('#add-bookmark-btn');
+  const menuBtn        = $('#menu-btn');
 
   // Sheets
   const sheetBackdrop  = $('#sheet-backdrop');
+  const menuSheet      = $('#menu-sheet');
+  const menuCover      = $('#menu-cover');
+  const menuBookTitle  = $('#menu-book-title');
+  const menuBookCount  = $('#menu-book-count');
+  const moodToggle     = $('#mood-toggle');
   const bookmarksSheet = $('#bookmarks-sheet');
   const bookmarksList  = $('#bookmarks-list');
   const bookmarksEmpty = $('#bookmarks-empty');
@@ -54,6 +55,9 @@
   const voiceProgressText = $('#voice-progress-text');
   const sleepSheet     = $('#sleep-sheet');
   const speedSheet     = $('#speed-sheet');
+  const searchSheet    = $('#search-sheet');
+  const voicePickerSheet = $('#voice-picker-sheet');
+  const textSheet      = $('#text-sheet');
 
   const toast          = $('#toast');
 
@@ -65,9 +69,21 @@
   let currentChapters = [];
   let scrollRaf = null;
 
-  // Current sentence highlight state
   let highlightedParaIdx = -1;
-  let pendingListenFromIdx = null;  // if set, next play() jumps here first
+  let pendingListenFromIdx = null;
+  let voiceReady = false;         // cached: is voice downloaded?
+
+  // Per-book prefs (mood, etc.) stored in localStorage by bookId
+  const Prefs = {
+    key(bookId) { return `sonora:prefs:${bookId}`; },
+    get(bookId) {
+      try { return JSON.parse(localStorage.getItem(this.key(bookId)) || '{}'); }
+      catch { return {}; }
+    },
+    set(bookId, data) {
+      try { localStorage.setItem(this.key(bookId), JSON.stringify(data)); } catch {}
+    },
+  };
 
   // =========================================================================
   // View routing
@@ -76,7 +92,9 @@
     readerView.hidden = true;
     libraryView.hidden = false;
     try { Player.pause(); } catch {}
-    hideAudioBar();
+    setListeningClass(false);
+    audioMeta.hidden = true;
+    audioProgress.hidden = true;
     currentBook = null;
     currentParagraphs = [];
     paragraphEls = [];
@@ -147,14 +165,18 @@
 
     window.scrollTo(0, 0);
     currentBookmarks = await Storage.listBookmarks(book.id);
-    updateBookmarkChip();
     updateProgress();
 
+    // Load into player
     try {
       Player.loadBook({ book, chapters: currentChapters, paragraphs: currentParagraphs });
     } catch (err) {
       console.error('Player load failed', err);
     }
+
+    // Load per-book mood preference
+    const prefs = Prefs.get(book.id);
+    moodToggle.checked = !!prefs.mood;
   }
 
   function chapterIndexOf(paraIndex) {
@@ -180,7 +202,7 @@
   backBtn.addEventListener('click', showLibrary);
 
   // =========================================================================
-  // Library rendering
+  // Library
   // =========================================================================
   async function renderLibrary() {
     const books = await Storage.listBooks();
@@ -359,21 +381,16 @@
     });
     currentBookmarks.push(bm);
     currentBookmarks.sort((a, b) => a.paraIndex - b.paraIndex);
-    updateBookmarkChip();
     showToast('Bookmark saved');
   }
   addBookmarkBtn.addEventListener('click', addBookmarkHere);
-  function updateBookmarkChip() { bookmarkCount.textContent = String(currentBookmarks.length); }
 
   // =========================================================================
-  // Sheets
+  // Sheet management
   // =========================================================================
   function closeAllSheets() {
-    bookmarksSheet.hidden = true;
-    contentsSheet.hidden = true;
-    sleepSheet.hidden = true;
-    speedSheet.hidden = true;
-    voiceSheet.hidden = true;
+    [menuSheet, bookmarksSheet, contentsSheet, sleepSheet, speedSheet,
+     voiceSheet, searchSheet, voicePickerSheet, textSheet].forEach(s => s.hidden = true);
     sheetBackdrop.hidden = true;
   }
   function openSheet(sheetEl, renderFn) {
@@ -381,11 +398,72 @@
     sheetBackdrop.hidden = false;
     sheetEl.hidden = false;
   }
-  viewBookmarksBtn.addEventListener('click', () => openSheet(bookmarksSheet, renderBookmarksList));
-  viewContentsBtn.addEventListener('click',  () => openSheet(contentsSheet,  renderContentsList));
   sheetBackdrop.addEventListener('click', closeAllSheets);
   $$('.close-sheet-btn').forEach(b => b.addEventListener('click', closeAllSheets));
 
+  // =========================================================================
+  // Kebab (More) menu
+  // =========================================================================
+  menuBtn.addEventListener('click', () => openSheet(menuSheet, renderMenuSheet));
+  function renderMenuSheet() {
+    if (!currentBook) return;
+    menuBookTitle.textContent = currentBook.title;
+    const chCount = currentChapters.length;
+    const bmCount = currentBookmarks.length;
+    const bits = [`${chCount} chapters`, `${bmCount} bookmark${bmCount === 1 ? '' : 's'}`];
+    menuBookCount.textContent = bits.join(' · ');
+    menuCover.innerHTML = '';
+    if (currentBook.coverDataUrl) {
+      const img = document.createElement('img'); img.alt = ''; img.src = currentBook.coverDataUrl;
+      menuCover.appendChild(img);
+    } else {
+      menuCover.textContent = (currentBook.title.charAt(0) || '·').toUpperCase();
+    }
+  }
+
+  // Menu tiles
+  $$('.menu-tile').forEach(t => {
+    t.addEventListener('click', () => {
+      const action = t.dataset.menu;
+      closeAllSheets();
+      setTimeout(() => {
+        if (action === 'contents') openSheet(contentsSheet, renderContentsList);
+        else if (action === 'bookmarks') openSheet(bookmarksSheet, renderBookmarksList);
+        else if (action === 'search') openSheet(searchSheet);
+      }, 150);
+    });
+  });
+
+  // Menu rows
+  $$('.menu-row').forEach(r => {
+    r.addEventListener('click', (e) => {
+      // Don't close on label toggle click
+      if (e.target.closest('.switch')) return;
+      const action = r.dataset.menu;
+      closeAllSheets();
+      setTimeout(() => {
+        if (action === 'voice') openSheet(voicePickerSheet);
+        else if (action === 'text') openSheet(textSheet);
+      }, 150);
+    });
+  });
+
+  // Mood toggle (placeholder)
+  moodToggle.addEventListener('change', () => {
+    if (!currentBook) return;
+    const prefs = Prefs.get(currentBook.id);
+    prefs.mood = moodToggle.checked;
+    Prefs.set(currentBook.id, prefs);
+    if (moodToggle.checked) {
+      showToast('Mood reading saved (effect lands in Step 6)');
+    } else {
+      showToast('Mood reading off');
+    }
+  });
+
+  // =========================================================================
+  // Contents + Bookmarks rendering
+  // =========================================================================
   function renderBookmarksList() {
     bookmarksList.innerHTML = '';
     if (!currentBookmarks.length) { bookmarksEmpty.hidden = false; return; }
@@ -403,7 +481,6 @@
 
       const actions = document.createElement('div');
       actions.className = 'bookmark-actions';
-
       const playBtn = document.createElement('button');
       playBtn.className = 'bookmark-play';
       playBtn.setAttribute('aria-label', `Listen from ${bm.name}`);
@@ -413,7 +490,6 @@
         e.stopPropagation();
         startListeningFromParagraph(bm.paraIndex);
       });
-
       const del = document.createElement('button');
       del.className = 'bookmark-del';
       del.setAttribute('aria-label', `Delete bookmark ${bm.name}`);
@@ -424,19 +500,15 @@
         e.stopPropagation();
         await Storage.deleteBookmark(bm.id);
         currentBookmarks = currentBookmarks.filter(x => x.id !== bm.id);
-        updateBookmarkChip();
         renderBookmarksList();
       });
-
       actions.appendChild(playBtn);
       actions.appendChild(del);
-
       li.appendChild(info); li.appendChild(actions);
       li.addEventListener('click', () => jumpToParagraph(bm.paraIndex));
       bookmarksList.appendChild(li);
     }
   }
-
   function renderContentsList() {
     contentsList.innerHTML = '';
     if (!currentChapters.length) { contentsEmpty.hidden = false; return; }
@@ -459,7 +531,6 @@
       contentsList.appendChild(li);
     });
   }
-
   function jumpToParagraph(paraIndex) {
     closeAllSheets();
     const target = paragraphEls[paraIndex];
@@ -474,26 +545,38 @@
   }
 
   // =========================================================================
-  // Listening
+  // Listening (unified play button)
   // =========================================================================
-  listenBtn.addEventListener('click', async () => {
-    // From the Listen pill: start from current scroll position
-    const paraIdx = findCurrentParagraphIndex();
+  audioPlayBtn.addEventListener('click', async () => {
+    const st = Player.getState();
+    if (st.isPlaying) {
+      Player.pause();
+      return;
+    }
+    // Starting playback
+    const paraIdx = highlightedParaIdx >= 0 ? highlightedParaIdx : findCurrentParagraphIndex();
     await startListeningFromParagraph(paraIdx);
   });
+
+  audioSkipBackBtn.addEventListener('click', () => Player.skipBackward());
+  audioSkipFwdBtn.addEventListener('click', () => Player.skipForward());
+  audioSpeedBtn.addEventListener('click', () => openSheet(speedSheet));
+  audioSleepBtn.addEventListener('click', () => openSheet(sleepSheet));
 
   async function startListeningFromParagraph(paraIdx) {
     try {
       await Player.ensureLibLoaded();
       const have = await Player.isVoiceDownloaded();
+      voiceReady = have;
       if (!have) {
         pendingListenFromIdx = paraIdx;
         openSheet(voiceSheet);
         return;
       }
-      // Position player + show audio bar
       Player.jumpToParagraph(paraIdx);
-      showAudioBar();
+      setListeningClass(true);
+      audioMeta.hidden = false;
+      audioProgress.hidden = false;
       Player.play().catch(err => {
         console.error(err);
         showToast('Could not start playback');
@@ -515,6 +598,7 @@
         voiceProgressFill.style.width = pct + '%';
         voiceProgressText.textContent = statusText ? `${statusText} ${pct}%` : `${pct}%`;
       });
+      voiceReady = true;
       voiceDownloadBtn.textContent = 'Downloaded';
       voiceProgressText.textContent = 'Ready!';
       setTimeout(() => {
@@ -526,7 +610,9 @@
         const paraIdx = pendingListenFromIdx !== null ? pendingListenFromIdx : findCurrentParagraphIndex();
         pendingListenFromIdx = null;
         Player.jumpToParagraph(paraIdx);
-        showAudioBar();
+        setListeningClass(true);
+        audioMeta.hidden = false;
+        audioProgress.hidden = false;
         Player.play().catch(err => showToast('Could not start playback'));
       }, 600);
     } catch (err) {
@@ -538,37 +624,15 @@
   });
 
   // =========================================================================
-  // Audio bar show/hide + controls
+  // Chip handlers
   // =========================================================================
-  function showAudioBar() {
-    audioBar.hidden = false;
-    readerDock.hidden = true;
-    readerView.classList.add('is-listening');
-  }
-  function hideAudioBar() {
-    audioBar.hidden = true;
-    readerDock.hidden = false;
-    readerView.classList.remove('is-listening');
-    // Clear any active sentence highlight
-    clearSentenceHighlight();
-  }
-
-  audioPlayBtn.addEventListener('click', () => Player.toggle());
-  audioSkipBackBtn.addEventListener('click', () => Player.skipBackward());
-  audioSkipFwdBtn.addEventListener('click', () => Player.skipForward());
-  audioSpeedBtn.addEventListener('click', () => openSheet(speedSheet));
-  audioSleepBtn.addEventListener('click', () => openSheet(sleepSheet));
-  audioCloseBtn.addEventListener('click', () => {
-    try { Player.pause(); } catch {}
-    hideAudioBar();
-  });
-
   $$('.speed-chip').forEach(btn => {
     btn.addEventListener('click', () => {
       const rate = Number(btn.dataset.speed);
       Player.setSpeed(rate);
       audioSpeedLabel.textContent = rate.toFixed(1) + '×';
-      markActiveChip('.speed-chip', btn);
+      $$('.speed-chip').forEach(c => c.classList.remove('is-active'));
+      btn.classList.add('is-active');
       closeAllSheets();
     });
   });
@@ -589,32 +653,29 @@
         audioSleepLabel.textContent = `${min}m`;
         showToast(`Sleep timer: ${min} minutes`);
       }
-      markActiveChip('.sleep-chip', btn);
+      $$('.sleep-chip').forEach(c => c.classList.remove('is-active'));
+      btn.classList.add('is-active');
       closeAllSheets();
     });
   });
-  function markActiveChip(selector, activeEl) {
-    document.querySelectorAll(selector).forEach(c => c.classList.remove('is-active'));
-    activeEl.classList.add('is-active');
-  }
 
   // =========================================================================
-  // Player hooks → drive the UI
+  // Player hooks
   // =========================================================================
   Player.hooks.onPlayStateChange = (isPlaying, isBuffering) => {
     audioPlayBtn.classList.toggle('is-buffering', isBuffering);
     setPlayIcon(isPlaying);
+    if (!isPlaying && !isBuffering) {
+      // Paused or stopped. Keep meta visible so user sees where they are.
+    }
   };
 
   Player.hooks.onSentenceChange = (idx, s) => {
     highlightSentenceInReader(s);
     const st = Player.getState();
-    // Chapter label
     const chTitle = s && currentChapters[s.chapterIndex] ? currentChapters[s.chapterIndex].title : '';
     const chNum = s ? (s.chapterIndex + 1) : '';
-    audioChapterLabel.textContent = chTitle
-      ? `Chapter ${chNum} · ${chTitle}`
-      : '—';
+    audioChapterLabel.textContent = chTitle ? `Chapter ${chNum} · ${chTitle}` : '—';
     audioSentencePos.textContent = st.totalSentences
       ? `${st.sentenceIdx + 1} / ${st.totalSentences}` : '—';
     const pct = st.totalSentences > 0 ? ((st.sentenceIdx + 1) / st.totalSentences) * 100 : 0;
@@ -622,11 +683,9 @@
   };
 
   Player.hooks.onSleepTick = (msLeft) => {
-    if (msLeft === null) {
-      audioSleepLabel.textContent = '';
-    } else if (msLeft === -1) {
-      audioSleepLabel.textContent = 'EoC';
-    } else {
+    if (msLeft === null) audioSleepLabel.textContent = '';
+    else if (msLeft === -1) audioSleepLabel.textContent = 'EoC';
+    else {
       const mins = Math.floor(msLeft / 60000);
       const secs = Math.floor((msLeft % 60000) / 1000);
       audioSleepLabel.textContent = `${mins}:${String(secs).padStart(2, '0')}`;
@@ -635,7 +694,7 @@
 
   Player.hooks.onEnd = () => {
     showToast('Reached end of book');
-    hideAudioBar();
+    setListeningClass(false);
   };
 
   function setPlayIcon(isPlaying) {
@@ -647,8 +706,16 @@
     }
   }
 
+  function setListeningClass(on) {
+    if (on) readerView.classList.add('is-listening');
+    else {
+      readerView.classList.remove('is-listening');
+      clearSentenceHighlight();
+    }
+  }
+
   // =========================================================================
-  // Sentence highlight in reader
+  // Sentence highlight
   // =========================================================================
   function clearSentenceHighlight() {
     if (highlightedParaIdx >= 0 && paragraphEls[highlightedParaIdx]) {
@@ -684,18 +751,15 @@
     if (after) paraEl.appendChild(document.createTextNode(after));
     highlightedParaIdx = sentence.paraIndex;
 
-    // Auto-scroll: keep highlight in view
     const rect = paraEl.getBoundingClientRect();
-    const barHeight = audioBar.hidden ? 0 : audioBar.offsetHeight;
-    const vh = window.innerHeight - barHeight;
-    if (rect.top < 80 || rect.bottom > vh - 40) {
+    const panelHeight = controlPanel.offsetHeight;
+    const vh = window.innerHeight - panelHeight;
+    if (rect.top < 80 || rect.bottom > vh - 20) {
       const y = rect.top + window.scrollY - vh / 3;
       window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
     }
   }
 
-  // =========================================================================
   // Init
-  // =========================================================================
   showLibrary();
 })();
