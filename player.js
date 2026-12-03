@@ -1,58 +1,58 @@
 /**
- * Sonora — audio player & TTS engine (Step 2).
+ * Sonora player — Step 2d: dual audio elements, trim-silence, mood engine.
  *
- * Responsibilities:
- *  - Split the current book's chapter text into sentences, mapped back to
- *    paragraph indices so the reader can highlight them.
- *  - Lazy-load the Piper WASM library + voice.
- *  - Keep an audio queue of pre-synthesised sentences a few ahead.
- *  - Play sentences in order via ONE reused <audio> element (required for iOS).
- *  - Expose play / pause / skip / speed / sleep-timer.
- *
- * External (loaded via import map / dynamic ESM):
- *   @diffusionstudio/vits-web ⇒ ./vits-web.js
- *   onnxruntime-web            ⇒ CDN (configured in index.html importmap)
+ * Strategy:
+ *   - Two <audio> elements (A/B). While one plays, the other preloads next.
+ *   - On 'ended', swap roles (zero-gap handoff).
+ *   - Each synthesized WAV is run through AudioUtils.enhanceWav():
+ *       strips leading/trailing silence, adds a short fade, and appends
+ *       extra pause for paragraph/chapter boundaries.
+ *   - When Mood is on, each sentence gets its own Piper scales + gain.
  */
 const Player = (() => {
 
-  // -------- Config --------
   const VOICE_ID       = 'en_US-amy-medium';
-  const LOOKAHEAD      = 3;                    // sentences to pre-synthesize
-  const SKIP_SENTENCES = 2;                    // approx 10-15s at 1×
+  const LOOKAHEAD      = 3;
+  const SKIP_SENTENCES = 2;
 
-  // Tiny silent WAV (for iOS audio unlock); 100ms, 8kHz mono.
   const SILENT_WAV = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEAQB8AAEAfAAABAAgAAABmYWN0BAAAAAAAAABkYXRhAAAAAA==';
 
-  // -------- State --------
-  let tts = null;              // loaded vits-web module
+  // State
+  let tts = null;
 
   let currentBook = null;
-  let sentences = [];          // [{ text, paraIndex, chapterIndex, charsStart, charsEnd }]
+  let sentences = [];
   let currentSentenceIdx = 0;
 
   let isPlaying = false;
-  let isPaused  = false;       // user pressed pause
   let isBuffering = false;
 
-  let audioEl = null;          // the single reused Audio element
-  let audioQueue = new Map();  // idx -> { url }  (synth cache)
+  // Dual audio
+  let audioA = null;
+  let audioB = null;
+  let currentEl = null;     // the one currently playing / about to play
+  let nextEl = null;        // preloading the following sentence
+  let nextLoadedIdx = -1;   // which sentenceIdx is loaded in nextEl
+
+  let audioQueue = new Map();  // idx -> { url, gain }
   let synthInFlight = new Set();
 
   let playbackRate = 1.0;
+  let moodEnabled = false;
 
   // Sleep timer
-  let sleepDeadline = 0;       // ms timestamp; 0 = off
-  let sleepEOC = false;        // end-of-chapter mode
+  let sleepDeadline = 0;
+  let sleepEOC = false;
   let sleepTickTimer = null;
 
-  // Hooks (set by app.js)
+  // Hooks
   const hooks = {
-    onSentenceChange: null,     // (sentenceIdx, sentence) => void
-    onPlayStateChange: null,    // (isPlaying, isBuffering) => void
-    onSleepTick: null,          // (msRemaining | null) => void
-    onDownloadProgress: null,   // (fraction, status) => void
-    onReady: null,              // () => void   when book is loaded
-    onEnd: null,                // () => void   reached end of chapter/book
+    onSentenceChange: null,
+    onPlayStateChange: null,
+    onSleepTick: null,
+    onDownloadProgress: null,
+    onReady: null,
+    onEnd: null,
   };
 
   // =========================================================================
@@ -74,14 +74,11 @@ const Player = (() => {
       const ch = text[i];
       buf += ch;
       if (ch === '.' || ch === '!' || ch === '?' || ch === '…') {
-        // Peek ahead (no mutation): past any trailing quotes/parens.
         let j = i + 1;
         while (j < n && /[)"'""”’]/.test(text[j])) j++;
-        // Skip whitespace.
         let ws = j;
         while (ws < n && /\s/.test(text[ws])) ws++;
         if (ws >= n) {
-          // End of text — absorb everything remaining after i into buf.
           buf += text.slice(i + 1);
           out.push(buf.trim());
           buf = '';
@@ -93,7 +90,6 @@ const Player = (() => {
           const prevWord = /(\b[A-Za-z]+)\.$/.exec(buf);
           const abbr = prevWord && ABBREV.has(prevWord[1]);
           if (!abbr) {
-            // Include any trailing quotes in current sentence.
             buf += text.slice(i + 1, j);
             out.push(buf.trim());
             buf = '';
@@ -108,28 +104,36 @@ const Player = (() => {
     return out.filter(s => s.length >= 2);
   }
 
-  // Build full sentence list for the book, mapping to paragraph + chapter index.
   function buildSentences(book, chapters, paragraphs) {
     const result = [];
     const chapterOfPara = new Map();
     for (let i = 0; i < paragraphs.length; i++) {
-      // Find chapter whose paraIndex <= i
       let ch = 0;
       for (let c = chapters.length - 1; c >= 0; c--) {
         if (chapters[c].paraIndex <= i) { ch = c; break; }
       }
       chapterOfPara.set(i, ch);
     }
+    // Note which paragraph starts a new chapter (for pause logic).
+    const chapterStartParas = new Set(chapters.map(c => c.paraIndex));
     paragraphs.forEach((paraText, paraIdx) => {
       const sents = splitTextIntoSentences(paraText);
-      for (const s of sents) {
+      const nParaSents = sents.length;
+      sents.forEach((s, j) => {
         result.push({
           text: s,
           paraIndex: paraIdx,
           chapterIndex: chapterOfPara.get(paraIdx) || 0,
+          isLastInPara: j === nParaSents - 1,
         });
-      }
+      });
     });
+    // Mark isLastInChapter — last sentence of the last paragraph in a chapter.
+    for (let i = 0; i < result.length; i++) {
+      const nextSameChapter = (i + 1 < result.length) &&
+        (result[i + 1].chapterIndex === result[i].chapterIndex);
+      result[i].isLastInChapter = !nextSameChapter;
+    }
     return result;
   }
 
@@ -155,7 +159,6 @@ const Player = (() => {
 
   async function downloadVoice(onProgress) {
     await ensureLibLoaded(onProgress);
-    // tts.download accepts a progress callback: {url, total, loaded}
     await tts.download(VOICE_ID, (p) => {
       if (p && p.total) {
         onProgress && onProgress(p.loaded / p.total, 'Downloading voice…');
@@ -171,32 +174,80 @@ const Player = (() => {
     currentBook = book;
     sentences = buildSentences(book, chapters, paragraphs);
     currentSentenceIdx = clampSentence(startAt);
+    resetQueue();
     hooks.onReady && hooks.onReady();
   }
 
   function clampSentence(idx) {
-    return Math.max(0, Math.min(idx, sentences.length - 1));
+    return Math.max(0, Math.min(idx, Math.max(sentences.length - 1, 0)));
+  }
+
+  function setMoodEnabled(on) {
+    const wasOn = moodEnabled;
+    moodEnabled = !!on;
+    if (wasOn !== moodEnabled) {
+      // Flush cached synth so it regenerates with the new mood setting.
+      resetQueue();
+      kickSynthesizer();
+    }
+  }
+
+  function resetQueue() {
+    for (const [, entry] of audioQueue) {
+      try { URL.revokeObjectURL(entry.url); } catch {}
+    }
+    audioQueue = new Map();
+    synthInFlight = new Set();
+    nextLoadedIdx = -1;
   }
 
   // =========================================================================
-  // Audio queue
+  // Audio elements (two, alternated)
   // =========================================================================
-  function ensureAudioEl() {
-    if (audioEl) return;
-    audioEl = new Audio();
-    audioEl.preload = 'auto';
-    audioEl.addEventListener('ended', onAudioEnded);
-    audioEl.addEventListener('error', (e) => {
-      console.error('Audio error', e);
-    });
+  function ensureAudioEls() {
+    if (audioA && audioB) return;
+    audioA = new Audio();
+    audioB = new Audio();
+    audioA.preload = 'auto';
+    audioB.preload = 'auto';
+    // When an element ends, advance to next sentence.
+    audioA.addEventListener('ended', () => onElEnded(audioA));
+    audioB.addEventListener('ended', () => onElEnded(audioB));
+    currentEl = audioA;
+    nextEl = audioB;
+  }
+
+  function swapRoles() {
+    const t = currentEl; currentEl = nextEl; nextEl = t;
+  }
+
+  // =========================================================================
+  // Synthesis (mood-aware, enhanced)
+  // =========================================================================
+  function trailingPauseMsFor(sentence) {
+    // Larger silence at chapter end, moderate at paragraph end, small otherwise.
+    // Mood on → more generous pauses (makes prose breathe).
+    if (sentence.isLastInChapter)  return moodEnabled ? 1500 : 650;
+    if (sentence.isLastInPara)     return moodEnabled ? 500  : 230;
+    return moodEnabled ? 160 : 90;
   }
 
   async function synthesize(idx) {
     const s = sentences[idx];
     if (!s) return null;
+    const mood = moodEnabled ? Mood.detect(s.text) : 'neutral';
+    const params = moodEnabled ? Mood.paramsFor(mood) : Mood.paramsFor('neutral');
+    const scales = moodEnabled ? Mood.scalesFor(mood) : undefined;
+
     try {
-      const wav = await tts.predict({ text: s.text, voiceId: VOICE_ID });
-      return URL.createObjectURL(wav);
+      const raw = await tts.predict({ text: s.text, voiceId: VOICE_ID, scales });
+      const enhanced = await AudioUtils.enhanceWav(raw, {
+        leadingPadMs: 10,
+        trailingPadMs: 20,
+        trailingPauseMs: trailingPauseMsFor(s),
+        gain: params.gain,
+      });
+      return URL.createObjectURL(enhanced);
     } catch (err) {
       console.error('Synthesize failed', idx, err);
       return null;
@@ -215,19 +266,32 @@ const Player = (() => {
         synthInFlight.delete(target);
         if (url) {
           audioQueue.set(target, { url });
-          // If we were waiting on this one, play it.
-          if (isPlaying && !isPaused && target === currentSentenceIdx && audioEl.paused) {
+          // If we were waiting on this exact one to play, kick play.
+          if (isPlaying && target === currentSentenceIdx && currentEl && currentEl.paused) {
             playCurrent();
           }
+          // Also try to preload next into free element.
+          preloadNextIntoFreeEl();
         }
       });
     }
   }
 
+  function preloadNextIntoFreeEl() {
+    if (!nextEl) return;
+    const target = currentSentenceIdx + 1;
+    if (nextLoadedIdx === target) return;
+    const entry = audioQueue.get(target);
+    if (!entry) return;
+    nextEl.src = entry.url;
+    nextEl.load();
+    nextLoadedIdx = target;
+  }
+
   function cleanupQueueBefore(keepFromIdx) {
     for (const [idx, entry] of audioQueue.entries()) {
-      if (idx < keepFromIdx - 1) {   // keep one back for seek-rewind
-        URL.revokeObjectURL(entry.url);
+      if (idx < keepFromIdx - 1) {
+        try { URL.revokeObjectURL(entry.url); } catch {}
         audioQueue.delete(idx);
       }
     }
@@ -241,17 +305,23 @@ const Player = (() => {
       return;
     }
     setBuffering(false);
-    audioEl.src = entry.url;
-    audioEl.playbackRate = playbackRate;
-    audioEl.play().catch(err => {
-      console.error('play() failed', err);
-    });
+
+    // If currentEl already has this sentence loaded (via preload), just play it.
+    const needsLoad = !currentEl.src || currentEl.src !== entry.url;
+    if (needsLoad) {
+      currentEl.src = entry.url;
+    }
+    currentEl.playbackRate = playbackRate;
+    currentEl.play().catch(err => console.error('play() failed', err));
     hooks.onSentenceChange && hooks.onSentenceChange(currentSentenceIdx, sentences[currentSentenceIdx]);
     kickSynthesizer();
+    preloadNextIntoFreeEl();
   }
 
-  function onAudioEnded() {
-    // Sleep timer: end-of-chapter check.
+  function onElEnded(whichEl) {
+    // Only honour 'ended' from the element currently playing.
+    if (whichEl !== currentEl) return;
+    // Sleep: end-of-chapter check.
     if (sleepEOC) {
       const next = currentSentenceIdx + 1;
       if (next >= sentences.length ||
@@ -261,12 +331,12 @@ const Player = (() => {
         return;
       }
     }
-    // Sleep timer: deadline check.
     if (sleepDeadline && Date.now() >= sleepDeadline) {
       cancelSleep();
       pause();
       return;
     }
+    const prevIdx = currentSentenceIdx;
     currentSentenceIdx++;
     if (currentSentenceIdx >= sentences.length) {
       pause();
@@ -274,7 +344,27 @@ const Player = (() => {
       return;
     }
     cleanupQueueBefore(currentSentenceIdx);
-    playCurrent();
+
+    // Seamless swap: the "nextEl" ideally has next sentence preloaded.
+    if (nextLoadedIdx === currentSentenceIdx) {
+      swapRoles();
+      nextLoadedIdx = -1;  // the new nextEl is free for the following one
+      const entry = audioQueue.get(currentSentenceIdx);
+      if (!entry) {
+        setBuffering(true);
+        kickSynthesizer();
+        return;
+      }
+      setBuffering(false);
+      currentEl.playbackRate = playbackRate;
+      currentEl.play().catch(err => console.error('play() failed', err));
+      hooks.onSentenceChange && hooks.onSentenceChange(currentSentenceIdx, sentences[currentSentenceIdx]);
+      kickSynthesizer();
+      preloadNextIntoFreeEl();
+    } else {
+      // Preload missed — fall back to loading into currentEl.
+      playCurrent();
+    }
   }
 
   // =========================================================================
@@ -282,32 +372,27 @@ const Player = (() => {
   // =========================================================================
   async function play() {
     if (!sentences.length) return;
-    ensureAudioEl();
-    // iOS unlock: play silent audio inside the user gesture so later .play()
-    // calls for real sentences are allowed.
-    if (audioEl.paused && !audioEl.src) {
-      audioEl.src = SILENT_WAV;
-      audioEl.play().then(() => audioEl.pause()).catch(()=>{});
+    ensureAudioEls();
+    // iOS audio unlock — play a silent clip inside the user gesture.
+    if (currentEl && (!currentEl.src || currentEl.src === SILENT_WAV)) {
+      try {
+        currentEl.src = SILENT_WAV;
+        await currentEl.play();
+        currentEl.pause();
+      } catch (e) { /* best effort */ }
     }
     if (!tts || !(await isVoiceDownloaded())) {
       throw new Error('Voice not ready');
     }
     isPlaying = true;
-    isPaused  = false;
     setPlayState();
-    if (audioEl.paused || !audioEl.src || audioEl.src === SILENT_WAV) {
-      playCurrent();
-    } else {
-      audioEl.playbackRate = playbackRate;
-      audioEl.play();
-    }
+    playCurrent();
     startSleepTick();
   }
 
   function pause() {
     isPlaying = false;
-    isPaused = true;
-    if (audioEl) audioEl.pause();
+    if (currentEl) currentEl.pause();
     setBuffering(false);
     setPlayState();
     stopSleepTick();
@@ -315,18 +400,17 @@ const Player = (() => {
 
   function toggle() { return isPlaying ? pause() : play(); }
 
-  function skipForward() {
-    jumpToSentence(currentSentenceIdx + SKIP_SENTENCES);
-  }
-  function skipBackward() {
-    jumpToSentence(currentSentenceIdx - SKIP_SENTENCES);
-  }
+  function skipForward() { jumpToSentence(currentSentenceIdx + SKIP_SENTENCES); }
+  function skipBackward() { jumpToSentence(currentSentenceIdx - SKIP_SENTENCES); }
 
   function jumpToSentence(idx) {
-    currentSentenceIdx = clampSentence(idx);
+    const target = clampSentence(idx);
+    currentSentenceIdx = target;
+    // Clear preload so the next sentence is re-picked.
+    nextLoadedIdx = -1;
     cleanupQueueBefore(currentSentenceIdx);
     if (isPlaying) {
-      if (audioEl) audioEl.pause();
+      if (currentEl) currentEl.pause();
       playCurrent();
     } else {
       hooks.onSentenceChange && hooks.onSentenceChange(currentSentenceIdx, sentences[currentSentenceIdx]);
@@ -334,21 +418,18 @@ const Player = (() => {
   }
 
   function jumpToParagraph(paraIdx) {
-    // First sentence whose paraIndex === paraIdx.
     const idx = sentences.findIndex(s => s.paraIndex === paraIdx);
     if (idx >= 0) jumpToSentence(idx);
   }
 
   function setSpeed(rate) {
     playbackRate = Math.max(0.5, Math.min(2.5, Number(rate) || 1.0));
-    if (audioEl) audioEl.playbackRate = playbackRate;
+    if (currentEl) currentEl.playbackRate = playbackRate;
+    if (nextEl) nextEl.playbackRate = playbackRate;
   }
-
   function getSpeed() { return playbackRate; }
 
-  // =========================================================================
-  // Sleep timer
-  // =========================================================================
+  // Sleep
   function setSleepMinutes(min) {
     cancelSleep();
     sleepDeadline = Date.now() + min * 60000;
@@ -357,7 +438,7 @@ const Player = (() => {
   function setSleepEndOfChapter() {
     cancelSleep();
     sleepEOC = true;
-    hooks.onSleepTick && hooks.onSleepTick(-1);  // -1 marks EOC mode
+    hooks.onSleepTick && hooks.onSleepTick(-1);
   }
   function cancelSleep() {
     sleepDeadline = 0;
@@ -368,10 +449,7 @@ const Player = (() => {
   function startSleepTick() {
     stopSleepTick();
     if (!sleepDeadline && !sleepEOC) return;
-    if (sleepEOC) {
-      hooks.onSleepTick && hooks.onSleepTick(-1);
-      return;
-    }
+    if (sleepEOC) { hooks.onSleepTick && hooks.onSleepTick(-1); return; }
     const tick = () => {
       const left = sleepDeadline - Date.now();
       if (left <= 0) {
@@ -388,9 +466,6 @@ const Player = (() => {
     if (sleepTickTimer) { clearTimeout(sleepTickTimer); sleepTickTimer = null; }
   }
 
-  // =========================================================================
-  // Internals
-  // =========================================================================
   function setPlayState() {
     hooks.onPlayStateChange && hooks.onPlayStateChange(isPlaying, isBuffering);
   }
@@ -399,42 +474,28 @@ const Player = (() => {
     isBuffering = b;
     setPlayState();
   }
-
   function getState() {
     return {
       sentenceIdx: currentSentenceIdx,
       totalSentences: sentences.length,
-      isPlaying,
-      isBuffering,
-      playbackRate,
-      sleepDeadline,
-      sleepEOC,
+      isPlaying, isBuffering, playbackRate,
+      sleepDeadline, sleepEOC,
       currentSentence: sentences[currentSentenceIdx] || null,
+      moodEnabled,
     };
   }
 
-  // =========================================================================
-  // API
-  // =========================================================================
   return {
-    // lifecycle
-    loadBook,
-    // loader
-    ensureLibLoaded,
-    isVoiceDownloaded,
-    downloadVoice,
-    // transport
+    loadBook, ensureLibLoaded, isVoiceDownloaded, downloadVoice,
     play, pause, toggle,
     skipForward, skipBackward,
     jumpToSentence, jumpToParagraph,
     setSpeed, getSpeed,
-    // sleep
     setSleepMinutes, setSleepEndOfChapter, cancelSleep,
-    // info
     getState,
-    // hooks
+    setMoodEnabled,
     hooks,
-    // util
-    splitTextIntoSentences,   // exported for tests
+    // util for tests
+    splitTextIntoSentences,
   };
 })();

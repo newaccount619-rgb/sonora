@@ -174,9 +174,10 @@
       console.error('Player load failed', err);
     }
 
-    // Load per-book mood preference
+    // Load per-book mood preference and apply to player
     const prefs = Prefs.get(book.id);
     moodToggle.checked = !!prefs.mood;
+    try { Player.setMoodEnabled(!!prefs.mood); } catch {}
   }
 
   function chapterIndexOf(paraIndex) {
@@ -448,14 +449,15 @@
     });
   });
 
-  // Mood toggle (placeholder)
+  // Mood toggle — now actually drives the Player
   moodToggle.addEventListener('change', () => {
     if (!currentBook) return;
     const prefs = Prefs.get(currentBook.id);
     prefs.mood = moodToggle.checked;
     Prefs.set(currentBook.id, prefs);
+    try { Player.setMoodEnabled(moodToggle.checked); } catch {}
     if (moodToggle.checked) {
-      showToast('Mood reading saved (effect lands in Step 6)');
+      showToast('Mood reading on');
     } else {
       showToast('Mood reading off');
     }
