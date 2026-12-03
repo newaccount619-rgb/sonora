@@ -5,50 +5,56 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Sonora">
+  <meta name="theme-color" content="#0f1115">
   <title>Sonora</title>
-  <style>
-    * { box-sizing: border-box; }
-    html, body {
-      margin: 0;
-      padding: 0;
-      height: 100%;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      background: #0f1115;
-      color: #e8e6e3;
-      -webkit-font-smoothing: antialiased;
-    }
-    main {
-      min-height: 100%;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      padding: 2rem 1.5rem;
-      text-align: center;
-    }
-    h1 {
-      font-size: clamp(2.5rem, 8vw, 4rem);
-      margin: 0 0 0.5rem;
-      letter-spacing: -0.02em;
-      font-weight: 600;
-    }
-    p { font-size: 1.125rem; opacity: 0.75; margin: 0.25rem 0; }
-    .dot {
-      width: 12px; height: 12px;
-      background: #7cd992;
-      border-radius: 50%;
-      margin-top: 2rem;
-      box-shadow: 0 0 20px #7cd99266;
-    }
-    .step { opacity: 0.5; font-size: 0.95rem; margin-top: 1rem; }
-  </style>
+  <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <main>
-    <h1>Sonora</h1>
-    <p>Hello — your reader is online.</p>
-    <div class="dot" aria-hidden="true"></div>
-    <p class="step">Step 0 complete</p>
-  </main>
+  <!-- LIBRARY VIEW -->
+  <section id="library-view" class="view">
+    <header class="app-header">
+      <h1>Sonora</h1>
+      <p class="subtitle">Your private library</p>
+    </header>
+
+    <div class="library-actions">
+      <label for="file-input" class="btn btn-primary">
+        + Add a book
+      </label>
+      <input
+        id="file-input"
+        type="file"
+        accept=".txt,.epub,text/plain,application/epub+zip"
+        multiple
+        hidden
+      >
+    </div>
+
+    <div id="library-status" class="status" aria-live="polite"></div>
+
+    <ul id="book-list" class="book-list"></ul>
+
+    <div id="empty-state" class="empty-state" hidden>
+      <p>No books yet.</p>
+      <p class="hint">Tap "Add a book" to pick a TXT or EPUB from your Files app.</p>
+    </div>
+  </section>
+
+  <!-- READER VIEW -->
+  <section id="reader-view" class="view" hidden>
+    <header class="reader-header">
+      <button id="back-btn" class="btn btn-ghost" aria-label="Back to library">
+        ← Library
+      </button>
+      <h2 id="reader-title" class="reader-title"></h2>
+    </header>
+    <article id="reader-content" class="reader-content"></article>
+  </section>
+
+  <!-- JSZip for EPUB parsing (ZIP format) - bundled locally for offline use -->
+  <script src="jszip.min.js"></script>
+  <script src="storage.js"></script>
+  <script src="epub-parser.js"></script>
+  <script src="app.js"></script>
 </body>
 </html>
