@@ -1,18 +1,19 @@
 /**
- * Sonora storage — IndexedDB wrapper for books AND bookmarks.
+ * Sonora storage — IndexedDB wrapper for books + bookmarks.
  *
- * Book record:
- *   { id, title, format, size, addedAt, content }
+ * Book record (Step 1.6):
+ *   { id, title, format, size, addedAt, content,
+ *     chapters: [{title, paraIndex}],
+ *     coverDataUrl: string|null }
  *
- * Bookmark record:
- *   { id, bookId, paraIndex, snippet, addedAt, name }
+ * Bookmark:
+ *   { id, bookId, paraIndex, snippet, name, addedAt }
  */
 const Storage = (() => {
   const DB_NAME = 'sonora';
-  const DB_VERSION = 2;           // bumped from 1 for bookmarks store
+  const DB_VERSION = 2;
   const BOOKS = 'books';
   const BOOKMARKS = 'bookmarks';
-
   let dbPromise = null;
 
   function openDB() {
@@ -22,8 +23,8 @@ const Storage = (() => {
       req.onupgradeneeded = (e) => {
         const db = e.target.result;
         if (!db.objectStoreNames.contains(BOOKS)) {
-          const store = db.createObjectStore(BOOKS, { keyPath: 'id' });
-          store.createIndex('addedAt', 'addedAt', { unique: false });
+          const s = db.createObjectStore(BOOKS, { keyPath: 'id' });
+          s.createIndex('addedAt', 'addedAt', { unique: false });
         }
         if (!db.objectStoreNames.contains(BOOKMARKS)) {
           const bm = db.createObjectStore(BOOKMARKS, { keyPath: 'id' });
@@ -32,7 +33,7 @@ const Storage = (() => {
         }
       };
       req.onsuccess = () => resolve(req.result);
-      req.onerror = () => reject(req.error);
+      req.onerror   = () => reject(req.error);
     });
     return dbPromise;
   }
@@ -55,13 +56,15 @@ const Storage = (() => {
 
   return {
     // ---------- Books ----------
-    async addBook({ title, format, content }) {
+    async addBook({ title, format, content, chapters = [], coverDataUrl = null }) {
       const book = {
         id: makeId('bk'),
         title, format,
         size: content.length,
         addedAt: Date.now(),
         content,
+        chapters,
+        coverDataUrl,
       };
       await tx(BOOKS, 'readwrite', s => s.put(book));
       return book;
@@ -89,7 +92,6 @@ const Storage = (() => {
 
     async deleteBook(id) {
       await tx(BOOKS, 'readwrite', s => s.delete(id));
-      // Cascade: remove all bookmarks for this book.
       const bms = await this.listBookmarks(id);
       for (const bm of bms) await this.deleteBookmark(bm.id);
     },
@@ -98,10 +100,7 @@ const Storage = (() => {
     async addBookmark({ bookId, paraIndex, snippet, name }) {
       const bm = {
         id: makeId('bm'),
-        bookId,
-        paraIndex,
-        snippet,
-        name,
+        bookId, paraIndex, snippet, name,
         addedAt: Date.now(),
       };
       await tx(BOOKMARKS, 'readwrite', s => s.put(bm));
@@ -110,8 +109,7 @@ const Storage = (() => {
 
     async listBookmarks(bookId) {
       return tx(BOOKMARKS, 'readonly', s => new Promise((resolve, reject) => {
-        const idx = s.index('bookId');
-        const req = idx.getAll(bookId);
+        const req = s.index('bookId').getAll(bookId);
         req.onsuccess = () => {
           const items = req.result || [];
           items.sort((a, b) => a.paraIndex - b.paraIndex);
@@ -119,11 +117,6 @@ const Storage = (() => {
         };
         req.onerror = () => reject(req.error);
       }));
-    },
-
-    async countBookmarks(bookId) {
-      const items = await this.listBookmarks(bookId);
-      return items.length;
     },
 
     async deleteBookmark(id) {
