@@ -4,54 +4,103 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
-  <meta name="apple-mobile-web-app-title" content="Sonora">
-  <meta name="theme-color" content="#0f1115">
-  <title>Sonora</title>
+  <meta name="apple-mobile-web-app-title" content="sonora">
+  <meta name="theme-color" content="#f4f4f1">
+  <title>sonora</title>
   <link rel="stylesheet" href="styles.css">
 </head>
 <body>
-  <!-- LIBRARY VIEW -->
-  <section id="library-view" class="view">
-    <header class="app-header">
-      <h1>Sonora</h1>
-      <p class="subtitle">Your private library</p>
-    </header>
 
-    <div class="library-actions">
-      <label for="file-input" class="btn btn-primary">
-        + Add a book
-      </label>
-      <input
-        id="file-input"
-        type="file"
-        accept=".txt,.epub,text/plain,application/epub+zip"
-        multiple
-        hidden
-      >
-    </div>
+  <!-- ===== LIBRARY VIEW ===== -->
+  <section id="library-view" class="view view-library">
+    <header class="library-head">
+      <div class="wordmark" aria-label="sonora">
+        <span class="wm-thin">s</span><span class="wm-bold">ono</span><span class="wm-thin">r</span><span class="wm-bold">a</span>
+      </div>
+    </header>
 
     <div id="library-status" class="status" aria-live="polite"></div>
 
     <ul id="book-list" class="book-list"></ul>
 
     <div id="empty-state" class="empty-state" hidden>
-      <p>No books yet.</p>
-      <p class="hint">Tap "Add a book" to pick a TXT or EPUB from your Files app.</p>
+      <div class="empty-icon" aria-hidden="true">
+        <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1 0-5H20"/>
+        </svg>
+      </div>
+      <p class="empty-title">Your library is empty</p>
+      <p class="empty-hint">Tap the button below to add a&nbsp;TXT or EPUB.</p>
+    </div>
+
+    <!-- Floating "Add a book" pill -->
+    <div class="float-dock">
+      <label for="file-input" class="pill pill-primary" id="add-btn">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="12" y1="5" x2="12" y2="19"/>
+          <line x1="5" y1="12" x2="19" y2="12"/>
+        </svg>
+        <span>Add a book</span>
+      </label>
+      <input id="file-input" type="file"
+             accept=".txt,.epub,text/plain,application/epub+zip" multiple hidden>
     </div>
   </section>
 
-  <!-- READER VIEW -->
-  <section id="reader-view" class="view" hidden>
-    <header class="reader-header">
-      <button id="back-btn" class="btn btn-ghost" aria-label="Back to library">
-        ← Library
+
+  <!-- ===== READER VIEW ===== -->
+  <section id="reader-view" class="view view-reader" hidden>
+    <header class="reader-head">
+      <button id="back-btn" class="icon-btn" aria-label="Back to library">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="19" y1="12" x2="5" y2="12"/>
+          <polyline points="12 19 5 12 12 5"/>
+        </svg>
       </button>
-      <h2 id="reader-title" class="reader-title"></h2>
+      <div class="reader-head-title" id="reader-title"></div>
+      <button id="bookmark-btn" class="icon-btn" aria-label="Bookmark this place">
+        <svg id="bookmark-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>
+        </svg>
+      </button>
     </header>
+
     <article id="reader-content" class="reader-content"></article>
+
+    <!-- Floating "Bookmarks" pill -->
+    <div class="float-dock reader-dock">
+      <button id="view-bookmarks-btn" class="pill pill-ghost" aria-label="Open bookmarks">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/>
+        </svg>
+        <span>Bookmarks <span id="bookmark-count" class="count">0</span></span>
+      </button>
+    </div>
   </section>
 
-  <!-- JSZip for EPUB parsing (ZIP format) - bundled locally for offline use -->
+
+  <!-- ===== BOOKMARKS SHEET ===== -->
+  <div id="sheet-backdrop" class="sheet-backdrop" hidden></div>
+  <div id="bookmarks-sheet" class="sheet" hidden>
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="sheet-head">
+      <h3 class="sheet-title">Bookmarks</h3>
+      <button id="close-sheet-btn" class="icon-btn" aria-label="Close">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="18" y1="6" x2="6" y2="18"/>
+          <line x1="6" y1="6" x2="18" y2="18"/>
+        </svg>
+      </button>
+    </div>
+    <ul id="bookmarks-list" class="bookmarks-list"></ul>
+    <p id="bookmarks-empty" class="sheet-empty" hidden>
+      No bookmarks yet. Tap the bookmark icon while reading.
+    </p>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="toast" hidden></div>
+
   <script src="jszip.min.js"></script>
   <script src="storage.js"></script>
   <script src="epub-parser.js"></script>
