@@ -1,5 +1,5 @@
 /* ========================================================================
-   Sonora — Step 2: TTS player + sleep timer + sentence highlight
+   Sonora — Step 2b: reader-first listening, no podcast screen.
    ======================================================================== */
 
 :root {
@@ -49,16 +49,16 @@ body {
   padding: 2rem 1.25rem 7rem;
   min-height: 100vh;
 }
+.view-reader { padding: 1rem 1.25rem 7rem; }
+.view-reader.is-listening { padding-bottom: 14rem; }
 
 /* ---- Wordmark ---- */
 .library-head { text-align: center; margin-bottom: 2rem; }
 .wordmark {
   display: inline-block;
   font-family: var(--font-sans);
-  font-size: 1.65rem;
-  color: var(--text);
-  letter-spacing: -0.045em;
-  line-height: 1;
+  font-size: 1.65rem; color: var(--text);
+  letter-spacing: -0.045em; line-height: 1;
   user-select: none;
 }
 .wm-thin { font-weight: 300; }
@@ -98,15 +98,10 @@ body {
 .pill-ghost:hover { background: #fafaf8; }
 
 .icon-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--tap-min);
-  height: var(--tap-min);
-  background: transparent;
-  border: none;
-  color: var(--text);
-  cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+  width: var(--tap-min); height: var(--tap-min);
+  background: transparent; border: none;
+  color: var(--text); cursor: pointer;
   border-radius: 50%;
   transition: background 0.15s ease, transform 0.08s ease;
 }
@@ -118,39 +113,21 @@ body {
   position: fixed;
   left: 0; right: 0;
   bottom: calc(env(safe-area-inset-bottom, 0) + 1rem);
-  display: flex;
-  justify-content: center;
+  display: flex; justify-content: center;
   gap: 0.4rem;
   z-index: 50;
   pointer-events: none;
   padding: 0 0.75rem;
 }
 .float-dock > * { pointer-events: auto; }
-
 .reader-dock .pill-ghost,
-.reader-dock .pill-primary {
-  font-size: 0.9rem;
-  padding: 0 0.95rem;
-  min-height: 44px;
-}
-.reader-dock .pill-ghost:has(svg:only-child),
-.reader-dock .pill-primary:has(svg:only-child) {
-  width: 44px;
-  padding: 0;
-}
-/* Fallback for Safari pre-has: icon-only pills */
-#view-contents-btn,
-#add-bookmark-btn { width: 44px; padding: 0; }
+.reader-dock .pill-primary { font-size: 0.9rem; padding: 0 0.95rem; min-height: 44px; }
+#view-contents-btn, #add-bookmark-btn { width: 44px; padding: 0; }
 
 /* ---- Status / Toast ---- */
-.status {
-  min-height: 1rem;
-  text-align: center;
-  font-size: 0.9rem;
-  color: var(--text-muted);
-  margin-bottom: 1rem;
-}
-.status.error   { color: var(--danger); }
+.status { min-height: 1rem; text-align: center; font-size: 0.9rem; color: var(--text-muted); margin-bottom: 1rem; }
+.status.error { color: var(--danger); }
+
 .toast {
   position: fixed;
   left: 50%;
@@ -211,7 +188,6 @@ body {
 }
 .book-delete:hover { color: var(--danger); background: rgba(199,75,75,0.08); }
 
-/* ---- Empty state ---- */
 .empty-state { margin-top: 4rem; text-align: center; color: var(--text-muted); }
 .empty-icon { margin-bottom: 1rem; color: var(--text-subtle); }
 .empty-title { font-size: 1.1rem; font-weight: 500; margin: 0 0 0.35rem; color: var(--text); }
@@ -220,8 +196,6 @@ body {
 /* ========================================================================
    Reader
    ======================================================================== */
-.view-reader { padding: 1rem 1.25rem 7rem; }
-
 .reader-head {
   display: flex; align-items: center; gap: 0.5rem;
   padding-bottom: 1rem;
@@ -295,17 +269,23 @@ body {
   transition: background 0.3s ease;
 }
 
-/* Current sentence highlight — the active sentence (while listening) */
+/* When listening: dim non-active text, highlight active sentence */
+.view-reader.is-listening .reader-content p,
+.view-reader.is-listening .reader-content h2 {
+  color: var(--text-subtle);
+  transition: color 0.3s ease;
+}
 .sentence-highlight {
+  color: var(--text);
   background: var(--highlight);
   border-radius: 3px;
   box-decoration-break: clone;
   -webkit-box-decoration-break: clone;
   padding: 0.05em 0.1em;
-  transition: background 0.3s ease;
+  transition: background 0.3s ease, color 0.3s ease;
 }
 
-/* Chapter break separator */
+/* Chapter break */
 .chapter-break {
   display: flex; align-items: center; justify-content: center;
   gap: 0.75rem;
@@ -326,43 +306,126 @@ body {
 }
 
 /* ========================================================================
-   Mini-player (bottom of reader, visible when player sheet is minimized)
+   AUDIO BAR  — replaces reader dock while listening
    ======================================================================== */
-.mini-player {
+.audio-bar {
   position: fixed;
-  left: 0.75rem; right: 0.75rem;
-  bottom: calc(env(safe-area-inset-bottom, 0) + 0.75rem);
-  display: flex;
-  align-items: center;
-  gap: 0.75rem;
-  padding: 0.5rem 0.65rem 0.5rem 0.5rem;
+  left: 0; right: 0;
+  bottom: 0;
   background: var(--surface);
-  border-radius: var(--radius-pill);
-  box-shadow: var(--shadow-lg);
-  z-index: 60;
-  cursor: pointer;
-  max-width: 700px;
+  padding: 0.85rem 1rem calc(env(safe-area-inset-bottom, 0) + 1rem);
+  box-shadow: 0 -4px 16px rgba(0,0,0,0.08), 0 -1px 0 var(--divider);
+  z-index: 70;
+  max-width: 720px;
   margin: 0 auto;
 }
-.mini-cover {
-  flex: 0 0 48px; width: 48px; height: 48px;
-  border-radius: 10px; overflow: hidden;
-  background: linear-gradient(135deg, #eeece6, #e3e0d6);
-  color: var(--text-muted); font-family: var(--font-serif);
-  font-size: 1.1rem; font-weight: 500;
+@media (min-width: 720px) {
+  .audio-bar {
+    left: 50%;
+    right: auto;
+    transform: translateX(-50%);
+    border-radius: var(--radius-card) var(--radius-card) 0 0;
+  }
+}
+
+.audio-top {
+  display: flex; justify-content: space-between;
+  gap: 0.75rem;
+  margin-bottom: 0.4rem;
+}
+.audio-chapter-label {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  flex: 1;
+  letter-spacing: -0.005em;
+}
+.audio-sentence-pos {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--text-subtle);
+  flex-shrink: 0;
+  letter-spacing: 0.02em;
+}
+
+.audio-progress { margin-bottom: 0.65rem; }
+.audio-progress-bar {
+  height: 3px; width: 100%;
+  background: var(--divider); border-radius: 999px; overflow: hidden;
+}
+.audio-progress-fill {
+  height: 100%; width: 0%;
+  background: var(--accent); border-radius: inherit;
+  transition: width 0.25s ease;
+}
+
+.audio-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.25rem;
+}
+.audio-ctrl {
+  position: relative;
+  display: flex; align-items: center; justify-content: center;
+  width: 48px; height: 48px;
+  background: transparent; border: none;
+  color: var(--text); cursor: pointer;
+  border-radius: 50%;
+  font-family: inherit;
+  font-size: 0.8rem;
+  font-weight: 600;
+  transition: background 0.15s ease, transform 0.08s ease;
+}
+.audio-ctrl:hover { background: rgba(0,0,0,0.05); }
+.audio-ctrl:active { transform: scale(0.95); }
+.audio-skip-num {
+  position: absolute; inset: 0;
+  display: flex; align-items: center; justify-content: center;
+  font-size: 0.62rem; font-weight: 700; letter-spacing: -0.02em;
+}
+.audio-ctrl-label {
+  position: absolute;
+  bottom: -2px; left: 50%;
+  transform: translateX(-50%);
+  font-size: 0.6rem;
+  color: var(--text-subtle);
+  white-space: nowrap;
+}
+
+.audio-play {
+  width: 60px; height: 60px;
+  border-radius: 50%;
+  background: var(--accent);
+  color: var(--accent-on);
+  border: none; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: var(--shadow-md);
+  transition: transform 0.08s ease, background 0.15s ease;
+}
+.audio-play:hover  { background: #000; }
+.audio-play:active { transform: scale(0.96); }
+.audio-play.is-buffering { background: var(--text-muted); cursor: wait; }
+
+.audio-close {
+  position: absolute;
+  top: 0.3rem;
+  right: 0.3rem;
+  width: 32px; height: 32px;
+  background: transparent; border: none;
+  color: var(--text-subtle);
+  cursor: pointer;
+  border-radius: 50%;
   display: flex; align-items: center; justify-content: center;
 }
-.mini-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.mini-info { flex: 1; min-width: 0; }
-.mini-title {
-  font-size: 0.95rem; font-weight: 500; margin: 0;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-}
-.mini-status { font-size: 0.78rem; color: var(--text-subtle); margin: 0; }
-.mini-btn { color: var(--text); }
+.audio-close:hover { color: var(--text); background: rgba(0,0,0,0.05); }
 
 /* ========================================================================
-   Bottom sheet (generic)
+   Bottom sheets
    ======================================================================== */
 .sheet-backdrop {
   position: fixed; inset: 0;
@@ -401,7 +464,7 @@ body {
   display: flex; flex-direction: column; gap: 0.5rem;
 }
 .bookmark-item, .contents-item {
-  display: flex; align-items: flex-start; gap: 0.75rem;
+  display: flex; align-items: center; gap: 0.75rem;
   padding: 0.9rem 1rem;
   background: var(--bg);
   border-radius: 14px;
@@ -418,11 +481,22 @@ body {
 }
 .contents-meta { font-size: 0.78rem; color: var(--text-subtle); margin: 0; letter-spacing: 0.01em; }
 .contents-item.is-current { background: #ecebe5; outline: 1px solid var(--border); }
-.bookmark-del {
-  background: transparent; border: none; color: var(--text-subtle);
-  padding: 0.25rem; cursor: pointer;
+
+.bookmark-actions {
+  display: flex; align-items: center; gap: 0.25rem;
+  flex-shrink: 0;
 }
-.bookmark-del:hover { color: var(--danger); }
+.bookmark-play, .bookmark-del {
+  background: transparent; border: none;
+  color: var(--text-subtle);
+  padding: 0.5rem;
+  cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  border-radius: 50%;
+  transition: color 0.15s ease, background 0.15s ease;
+}
+.bookmark-play:hover { color: var(--text); background: rgba(0,0,0,0.05); }
+.bookmark-del:hover  { color: var(--danger); background: rgba(199,75,75,0.08); }
 
 /* ========================================================================
    Voice download sheet
@@ -442,10 +516,7 @@ body {
   border-radius: inherit;
   transition: width 0.25s ease;
 }
-.voice-progress-text {
-  font-size: 0.85rem; color: var(--text-muted);
-  margin: 0.5rem 0 0;
-}
+.voice-progress-text { font-size: 0.85rem; color: var(--text-muted); margin: 0.5rem 0 0; }
 .voice-fine { font-size: 0.78rem; color: var(--text-subtle); margin: 1rem 0 0; }
 
 /* ========================================================================
@@ -476,146 +547,8 @@ body {
   border-color: var(--accent);
 }
 .sleep-chip.sleep-off { color: var(--text-muted); }
-.sleep-status { text-align: center; color: var(--text-muted); margin: 0.75rem 0 0; font-size: 0.9rem; }
 
-/* ========================================================================
-   Player sheet (big, full-ish screen)
-   ======================================================================== */
-.player-sheet {
-  position: fixed;
-  inset: 0;
-  background: var(--bg);
-  z-index: 120;
-  padding: env(safe-area-inset-top, 0) 1.25rem calc(env(safe-area-inset-bottom, 0) + 2rem);
-  display: flex;
-  flex-direction: column;
-  animation: sheetUp 0.3s cubic-bezier(0.2, 0.9, 0.3, 1.1);
-  overflow-y: auto;
-}
-.player-head {
-  display: flex; align-items: center;
-  padding: 0.5rem 0 1rem;
-}
-.player-head-label {
-  flex: 1;
-  text-align: center;
-  font-size: 0.8rem;
-  font-weight: 500;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: var(--text-subtle);
-  margin: 0;
-}
-.player-head-spacer { width: var(--tap-min); }
-
-.player-cover-wrap {
-  display: flex;
-  justify-content: center;
-  padding: 1.5rem 0 1.5rem;
-}
-.player-cover {
-  width: min(70vw, 280px);
-  aspect-ratio: 3 / 4;
-  border-radius: 14px; overflow: hidden;
-  background: linear-gradient(135deg, #eeece6, #e3e0d6);
-  color: var(--text-muted);
-  font-family: var(--font-serif); font-weight: 500;
-  font-size: 5rem;
-  display: flex; align-items: center; justify-content: center;
-  box-shadow: 0 4px 10px rgba(0,0,0,0.08), 0 20px 50px rgba(0,0,0,0.12);
-}
-.player-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
-
-.player-book-title {
-  text-align: center;
-  font-family: var(--font-serif);
-  font-size: 1.4rem;
-  font-weight: 500;
-  margin: 0 0 0.3rem;
-  padding: 0 1rem;
-  letter-spacing: -0.015em;
-}
-.player-sentence-snippet {
-  text-align: center;
-  font-family: var(--font-serif);
-  font-size: 0.95rem;
-  color: var(--text-muted);
-  margin: 0;
-  padding: 0 1rem;
-  max-height: 3.4em;
-  overflow: hidden;
-  display: -webkit-box;
-  -webkit-line-clamp: 2; -webkit-box-orient: vertical;
-}
-
-.player-progress { margin: 1.5rem 0 0; padding: 0 0.5rem; }
-.player-progress-bar {
-  height: 4px; width: 100%;
-  background: var(--divider); border-radius: 999px; overflow: hidden;
-}
-.player-progress-fill {
-  height: 100%; width: 0%;
-  background: var(--accent); border-radius: inherit;
-  transition: width 0.25s ease;
-}
-.player-progress-labels {
-  display: flex;
-  justify-content: space-between;
-  font-size: 0.78rem;
-  color: var(--text-subtle);
-  margin-top: 0.4rem;
-  letter-spacing: 0.02em;
-}
-
-.player-transport {
-  display: flex; align-items: center; justify-content: center;
-  gap: 1.5rem;
-  margin: 2rem 0 1rem;
-}
-.player-skip {
-  position: relative;
-  width: 60px; height: 60px;
-  background: transparent; border: none;
-  color: var(--text); cursor: pointer;
-  display: flex; align-items: center; justify-content: center;
-  border-radius: 50%;
-  transition: background 0.15s ease, transform 0.08s ease;
-}
-.player-skip:hover  { background: rgba(0,0,0,0.05); }
-.player-skip:active { transform: scale(0.95); }
-.player-skip-num {
-  position: absolute; inset: 0;
-  display: flex; align-items: center; justify-content: center;
-  font-size: 0.68rem; font-weight: 700; letter-spacing: -0.02em;
-}
-
-.player-play {
-  width: 84px; height: 84px;
-  border-radius: 50%;
-  background: var(--accent);
-  color: var(--accent-on);
-  border: none; cursor: pointer;
-  display: flex; align-items: center; justify-content: center;
-  box-shadow: var(--shadow-md);
-  transition: transform 0.08s ease, background 0.15s ease;
-}
-.player-play:hover  { background: #000; }
-.player-play:active { transform: scale(0.96); }
-.player-play.is-buffering {
-  background: var(--text-muted);
-  cursor: wait;
-}
-
-.player-secondary {
-  display: flex; justify-content: center;
-  gap: 0.75rem;
-  margin-top: 1rem;
-}
-.player-sec { font-size: 0.9rem; min-height: 40px; padding: 0 1rem; }
-
-/* ========================================================================
-   Small-phone tweaks
-   ======================================================================== */
+/* ---- Small-phone tweaks ---- */
 @media (max-width: 380px) {
   .view         { padding: 1.5rem 1rem 7rem; }
   .pill         { font-size: 0.94rem; padding: 0 1.1rem; }
@@ -625,8 +558,7 @@ body {
   .wordmark     { font-size: 1.45rem; }
   .book-cover   { flex-basis: 56px; width: 56px; height: 74px; }
   .reader-cover { width: 150px; height: 200px; line-height: 200px; font-size: 3.6rem; }
-  .player-cover { width: min(66vw, 240px); font-size: 4rem; }
-  .player-book-title { font-size: 1.2rem; }
-  .player-play { width: 72px; height: 72px; }
-  .player-skip { width: 56px; height: 56px; }
+  .audio-ctrl   { width: 44px; height: 44px; }
+  .audio-play   { width: 54px; height: 54px; }
+  .audio-close  { top: 0.15rem; right: 0.15rem; }
 }
