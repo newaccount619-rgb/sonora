@@ -176,11 +176,22 @@ function b(e, m, n) {
   return i.buffer;
 }
 let h, _;
+const __sessionCache = {};    // voiceId -> ONNX InferenceSession
+const __configCache  = {};    // voiceId -> parsed config JSON
 async function N(e, m) {
   h = h ?? await import("./piper-DeOu3H9E.js"), _ = _ ?? window.ort;
   const n = c[e.voiceId], o = JSON.stringify([{ text: e.text.trim() }]);
   _.env.allowLocalModels = !1, _.env.wasm.numThreads = 1, _.env.wasm.wasmPaths = B;
-  const a = await f(`${u}/${n}.json`), i = JSON.parse(await a.text()), t = await new Promise(async (v) => {
+  // Cache config JSON per voiceId (tiny, ~1KB).
+  let i;
+  if (__configCache[e.voiceId]) {
+    i = __configCache[e.voiceId];
+  } else {
+    const a = await f(`${u}/${n}.json`);
+    i = JSON.parse(await a.text());
+    __configCache[e.voiceId] = i;
+  }
+  const t = await new Promise(async (v) => {
     (await h.createPiperPhonemize({
       print: (l) => {
         v(JSON.parse(l).phoneme_ids);
@@ -197,7 +208,17 @@ async function N(e, m) {
       "--espeak_data",
       "/espeak-ng-data"
     ]);
-  }), r = 0, s = i.audio.sample_rate, d = i.inference.noise_scale, g = i.inference.length_scale, U = i.inference.noise_w, k = await f(`${u}/${n}`, m), y = await _.InferenceSession.create(await k.arrayBuffer());
+  });
+  const r = 0, s = i.audio.sample_rate;
+  const d = i.inference.noise_scale, g = i.inference.length_scale, U = i.inference.noise_w;
+  // CACHE THE INFERENCE SESSION per voiceId. Previously a fresh ~60 MB session
+  // was built per sentence; iOS Safari killed the tab after ~100 sentences.
+  let y = __sessionCache[e.voiceId];
+  if (!y) {
+    const k = await f(`${u}/${n}`, m);
+    y = await _.InferenceSession.create(await k.arrayBuffer());
+    __sessionCache[e.voiceId] = y;
+  }
   const customScales = e.scales;
   const scaleArr = customScales && customScales.length === 3
     ? [customScales[0], customScales[1], customScales[2]]
