@@ -178,6 +178,15 @@
     const prefs = Prefs.get(book.id);
     moodToggle.checked = !!prefs.mood;
     try { Player.setMoodEnabled(!!prefs.mood); } catch {}
+    // Voice preference
+    if (prefs.voice) {
+      try { Player.setVoice(prefs.voice); } catch {}
+    }
+    // Resume last position if any
+    const savedPos = Storage.getPosition(book.id);
+    if (savedPos && savedPos.sentenceIdx > 0) {
+      try { Player.jumpToSentence(savedPos.sentenceIdx); } catch {}
+    }
   }
 
   function chapterIndexOf(paraIndex) {
@@ -229,6 +238,16 @@
       const chapterNote = (book.chapters && book.chapters.length > 1) ? ` · ${book.chapters.length} chapters` : '';
       m.textContent = `${book.format.toUpperCase()} · ${formatSize(book.size)}${chapterNote} · ${formatDate(book.addedAt)}`;
       info.appendChild(t); info.appendChild(m);
+      // Continue listening badge if saved position exists
+      const savedPos = Storage.getPosition(book.id);
+      if (savedPos && savedPos.sentenceIdx > 0) {
+        const cont = document.createElement('p');
+        cont.className = 'book-continue';
+        const ch = book.chapters && book.chapters[savedPos.chapterIndex];
+        const label = ch ? ch.title : `${Math.round((savedPos.sentenceIdx / Math.max(savedPos.totalSentences, 1)) * 100)}%`;
+        cont.innerHTML = `<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg> Continue · ${label}`;
+        info.appendChild(cont);
+      }
       const del = document.createElement('button');
       del.className = 'book-delete';
       del.setAttribute('aria-label', `Delete ${book.title}`);
@@ -391,7 +410,8 @@
   // =========================================================================
   function closeAllSheets() {
     [menuSheet, bookmarksSheet, contentsSheet, sleepSheet, speedSheet,
-     voiceSheet, searchSheet, voicePickerSheet, textSheet].forEach(s => s.hidden = true);
+     voiceSheet, searchSheet, voicePickerSheet, textSheet,
+     document.getElementById('storage-sheet')].forEach(s => { if (s) s.hidden = true; });
     sheetBackdrop.hidden = true;
   }
   function openSheet(sheetEl, renderFn) {
@@ -628,15 +648,21 @@
   // =========================================================================
   // Chip handlers
   // =========================================================================
-  $$('.speed-chip').forEach(btn => {
-    btn.addEventListener('click', () => {
-      const rate = Number(btn.dataset.speed);
-      Player.setSpeed(rate);
-      audioSpeedLabel.textContent = rate.toFixed(1) + '×';
-      $$('.speed-chip').forEach(c => c.classList.remove('is-active'));
-      btn.classList.add('is-active');
-      closeAllSheets();
-    });
+  // Speed slider
+  const speedSlider = $('#speed-slider');
+  const speedSliderValue = $('#speed-slider-value');
+  function applySpeed(rate) {
+    rate = Math.max(0.5, Math.min(2.0, Number(rate) || 1.0));
+    Player.setSpeed(rate);
+    audioSpeedLabel.textContent = rate.toFixed(1) + '×';
+    speedSliderValue.textContent = rate.toFixed(1) + '×';
+    if (speedSlider) speedSlider.value = rate;
+  }
+  if (speedSlider) {
+    speedSlider.addEventListener('input', (e) => applySpeed(e.target.value));
+  }
+  $$('.speed-quick').forEach(btn => {
+    btn.addEventListener('click', () => applySpeed(Number(btn.dataset.speed)));
   });
   $$('.sleep-chip').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -761,6 +787,224 @@
       window.scrollTo({ top: Math.max(0, y), behavior: 'smooth' });
     }
   }
+
+  // =========================================================================
+  // Chapter nav buttons
+  // =========================================================================
+  const prevChapterBtn = $('#prev-chapter-btn');
+  const nextChapterBtn = $('#next-chapter-btn');
+  if (prevChapterBtn) prevChapterBtn.addEventListener('click', () => {
+    try { Player.prevChapter(); } catch {}
+  });
+  if (nextChapterBtn) nextChapterBtn.addEventListener('click', () => {
+    try { Player.nextChapter(); } catch {}
+  });
+
+  // =========================================================================
+  // Voice picker
+  // =========================================================================
+  const AVAILABLE_VOICES = [
+    { id: 'en_US-amy-medium',    name: 'Amy',     meta: 'US English · female · mid pitch' },
+    { id: 'en_US-ryan-medium',   name: 'Ryan',    meta: 'US English · male · lower pitch' },
+    { id: 'en_GB-alan-medium',   name: 'Alan',    meta: 'UK English · male · lowest pitch' },
+  ];
+  const voiceList = $('#voice-list');
+  const menuVoiceAux = $('#menu-voice-aux');
+  let voiceDownloadInProgress = new Set();
+
+  async function renderVoiceList() {
+    if (!voiceList) return;
+    voiceList.innerHTML = '';
+    let stored = [];
+    try { await Player.ensureLibLoaded(); stored = await (await import('./vits-web.js')).stored(); } catch {}
+    const current = Player.getVoice();
+    for (const v of AVAILABLE_VOICES) {
+      const li = document.createElement('li');
+      li.className = 'voice-item' + (v.id === current ? ' is-active' : '');
+      const info = document.createElement('div');
+      info.className = 'voice-info';
+      const name = document.createElement('p');
+      name.className = 'voice-name'; name.textContent = v.name;
+      const meta = document.createElement('p');
+      meta.className = 'voice-meta'; meta.textContent = v.meta;
+      info.appendChild(name); info.appendChild(meta);
+
+      const state = document.createElement('div');
+      state.className = 'voice-state';
+
+      if (voiceDownloadInProgress.has(v.id)) {
+        state.textContent = 'Downloading…';
+        state.classList.add('downloading');
+      } else if (stored.includes(v.id)) {
+        if (v.id === current) {
+          state.textContent = 'Active';
+          state.classList.add('active');
+        } else {
+          state.textContent = 'Use';
+        }
+      } else {
+        state.textContent = 'Download';
+      }
+      li.appendChild(info); li.appendChild(state);
+
+      li.addEventListener('click', async () => {
+        if (voiceDownloadInProgress.has(v.id)) return;
+        if (stored.includes(v.id)) {
+          Player.setVoice(v.id);
+          if (currentBook) {
+            const prefs = Prefs.get(currentBook.id);
+            prefs.voice = v.id;
+            Prefs.set(currentBook.id, prefs);
+          }
+          if (menuVoiceAux) menuVoiceAux.textContent = v.name;
+          showToast(`Voice: ${v.name}`);
+          renderVoiceList();
+        } else {
+          // Download
+          voiceDownloadInProgress.add(v.id);
+          renderVoiceList();
+          try {
+            const vitsWeb = await import('./vits-web.js');
+            await vitsWeb.download(v.id, (p) => {
+              if (p && p.total) {
+                state.textContent = `${Math.round(p.loaded * 100 / p.total)}%`;
+              }
+            });
+            showToast(`${v.name} ready`);
+          } catch (err) {
+            console.error(err);
+            showToast(`Could not download ${v.name}`);
+          } finally {
+            voiceDownloadInProgress.delete(v.id);
+            renderVoiceList();
+          }
+        }
+      });
+      voiceList.appendChild(li);
+    }
+  }
+
+  // =========================================================================
+  // Storage sheet
+  // =========================================================================
+  const storageSheet = $('#storage-sheet');
+  const storageSummary = $('#storage-summary');
+  const storageBooks = $('#storage-books');
+  const storageVoices = $('#storage-voices');
+
+  function fmtBytes(n) {
+    if (n < 1024) return `${n} B`;
+    if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+    if (n < 1024 * 1024 * 1024) return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+    return `${(n / (1024 * 1024 * 1024)).toFixed(2)} GB`;
+  }
+
+  async function renderStorageSheet() {
+    if (!storageSheet) return;
+    const books = await Storage.listBooks();
+    let bookTotal = 0;
+    storageBooks.innerHTML = '';
+    for (const b of books) {
+      const size = await Storage.getBookSizeBytes(b.id);
+      bookTotal += size;
+      const li = document.createElement('li');
+      li.className = 'storage-item';
+      const info = document.createElement('div');
+      info.className = 'storage-info';
+      const name = document.createElement('p'); name.className = 'storage-name'; name.textContent = b.title;
+      const sz = document.createElement('p'); sz.className = 'storage-size'; sz.textContent = fmtBytes(size);
+      info.appendChild(name); info.appendChild(sz);
+      const del = document.createElement('button');
+      del.className = 'storage-del';
+      del.setAttribute('aria-label', `Delete ${b.title}`);
+      del.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <polyline points="3 6 5 6 21 6"/>
+        <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
+        <path d="M10 11v6"/><path d="M14 11v6"/></svg>`;
+      del.addEventListener('click', async () => {
+        if (confirm(`Delete "${b.title}"?`)) {
+          await Storage.deleteBook(b.id);
+          Storage.clearPosition(b.id);
+          renderStorageSheet();
+        }
+      });
+      li.appendChild(info); li.appendChild(del);
+      storageBooks.appendChild(li);
+    }
+
+    // Voices
+    let voiceTotal = 0;
+    storageVoices.innerHTML = '';
+    try {
+      const vitsWeb = await import('./vits-web.js');
+      const stored = await vitsWeb.stored();
+      for (const vId of stored) {
+        const voiceInfo = AVAILABLE_VOICES.find(v => v.id === vId) || { id: vId, name: vId, meta: '' };
+        const estSize = 60 * 1024 * 1024;   // ~60 MB per Piper medium voice
+        voiceTotal += estSize;
+        const li = document.createElement('li');
+        li.className = 'storage-item';
+        const info = document.createElement('div');
+        info.className = 'storage-info';
+        const name = document.createElement('p'); name.className = 'storage-name'; name.textContent = voiceInfo.name;
+        const sz = document.createElement('p'); sz.className = 'storage-size'; sz.textContent = `~${fmtBytes(estSize)}`;
+        info.appendChild(name); info.appendChild(sz);
+        const del = document.createElement('button');
+        del.className = 'storage-del';
+        del.setAttribute('aria-label', `Delete voice ${voiceInfo.name}`);
+        del.innerHTML = `<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="3 6 5 6 21 6"/>
+          <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>`;
+        del.addEventListener('click', async () => {
+          if (confirm(`Delete voice "${voiceInfo.name}"?`)) {
+            await vitsWeb.remove(vId);
+            renderStorageSheet();
+          }
+        });
+        li.appendChild(info); li.appendChild(del);
+        storageVoices.appendChild(li);
+      }
+    } catch (e) { console.warn(e); }
+    storageSummary.textContent = `${fmtBytes(bookTotal + voiceTotal)} total · ${books.length} book${books.length === 1 ? '' : 's'}`;
+  }
+
+  // Hook kebab menu rows: add 'storage' handling + override 'voice' to re-render
+  $$('.menu-row').forEach(r => {
+    r.addEventListener('click', (e) => {
+      if (e.target.closest('.switch')) return;
+      const action = r.dataset.menu;
+      if (action === 'storage') {
+        closeAllSheets();
+        setTimeout(() => openSheet(storageSheet, renderStorageSheet), 150);
+      } else if (action === 'voice') {
+        closeAllSheets();
+        setTimeout(() => openSheet(voicePickerSheet, renderVoiceList), 150);
+      }
+    });
+  });
+
+  // =========================================================================
+  // Position save (throttled) — every 10 s or sentence change past 5 s
+  // =========================================================================
+  let lastPosSaveAt = 0;
+  function maybeSavePosition() {
+    if (!currentBook) return;
+    const now = Date.now();
+    if (now - lastPosSaveAt < 10000) return;
+    lastPosSaveAt = now;
+    const st = Player.getState();
+    Storage.savePosition(currentBook.id, {
+      sentenceIdx: st.sentenceIdx,
+      chapterIndex: st.currentSentence ? st.currentSentence.chapterIndex : 0,
+      totalSentences: st.totalSentences,
+    });
+  }
+  // Wrap the existing onSentenceChange hook to also save position.
+  const prevOnSentenceChange = Player.hooks.onSentenceChange;
+  Player.hooks.onSentenceChange = (idx, s) => {
+    try { if (prevOnSentenceChange) prevOnSentenceChange(idx, s); } catch {}
+    maybeSavePosition();
+  };
 
   // Init
   showLibrary();

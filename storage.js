@@ -122,5 +122,38 @@ const Storage = (() => {
     async deleteBookmark(id) {
       await tx(BOOKMARKS, 'readwrite', s => s.delete(id));
     },
+
+    // ---------- Reading position (per-book) ----------
+    posKey(bookId) { return `sonora:pos:${bookId}`; },
+    savePosition(bookId, pos) {
+      try { localStorage.setItem(this.posKey(bookId), JSON.stringify({
+        sentenceIdx: pos.sentenceIdx|0,
+        chapterIndex: pos.chapterIndex|0,
+        totalSentences: pos.totalSentences|0,
+        savedAt: Date.now(),
+      })); } catch {}
+    },
+    getPosition(bookId) {
+      try { return JSON.parse(localStorage.getItem(this.posKey(bookId)) || 'null'); }
+      catch { return null; }
+    },
+    clearPosition(bookId) {
+      try { localStorage.removeItem(this.posKey(bookId)); } catch {}
+    },
+
+    // ---------- Storage usage ----------
+    async getBookSizeBytes(bookId) {
+      const b = await this.getBook(bookId);
+      if (!b) return 0;
+      // UTF-16 approximation + cover size
+      const textBytes = (b.content || '').length * 2;
+      let coverBytes = 0;
+      if (b.coverDataUrl) {
+        // data URL = header + base64 payload
+        const m = /base64,(.*)$/.exec(b.coverDataUrl);
+        if (m) coverBytes = Math.round((m[1].length * 3) / 4);
+      }
+      return textBytes + coverBytes;
+    },
   };
 })();

@@ -15,7 +15,8 @@
  */
 const Player = (() => {
 
-  const VOICE_ID       = 'en_US-amy-medium';
+  const DEFAULT_VOICE_ID = 'en_US-amy-medium';
+  let voiceId = DEFAULT_VOICE_ID;
   const LOOKAHEAD      = 2;                   // chunks ahead
   const CHUNK_MAX_CHARS = 280;
   const SKIP_SECONDS = 15;
@@ -141,36 +142,49 @@ const Player = (() => {
   }
 
   /**
-   * Group sentences from the SAME PARAGRAPH into chunks. Never cross a paragraph
-   * (prosody really wants paragraph boundaries); within a paragraph, flush when
-   * adding the next sentence would exceed CHUNK_MAX_CHARS.
+   * Group sentences into chunks.
+   *   - Mood OFF: group multiple sentences from same paragraph (natural prosody).
+   *   - Mood ON:  one sentence per chunk so each gets its OWN mood params.
    */
   function buildChunks(sents) {
     const out = [];
-    let cur = null;
-    for (let i = 0; i < sents.length; i++) {
-      const s = sents[i];
-      const needsNewChunk = !cur
-        || cur.paraIndex !== s.paraIndex
-        || cur.chapterIndex !== s.chapterIndex
-        || (cur.text.length + 1 + s.text.length > CHUNK_MAX_CHARS);
-      if (needsNewChunk) {
-        cur = {
+    if (moodEnabled) {
+      for (let i = 0; i < sents.length; i++) {
+        const s = sents[i];
+        out.push({
           firstSentenceIdx: i,
           text: s.text,
           sentences: [s],
           paraIndex: s.paraIndex,
           chapterIndex: s.chapterIndex,
           charCounts: [s.text.length],
-        };
-        out.push(cur);
-      } else {
-        cur.text += ' ' + s.text;
-        cur.sentences.push(s);
-        cur.charCounts.push(s.text.length);
+        });
+      }
+    } else {
+      let cur = null;
+      for (let i = 0; i < sents.length; i++) {
+        const s = sents[i];
+        const needsNewChunk = !cur
+          || cur.paraIndex !== s.paraIndex
+          || cur.chapterIndex !== s.chapterIndex
+          || (cur.text.length + 1 + s.text.length > CHUNK_MAX_CHARS);
+        if (needsNewChunk) {
+          cur = {
+            firstSentenceIdx: i,
+            text: s.text,
+            sentences: [s],
+            paraIndex: s.paraIndex,
+            chapterIndex: s.chapterIndex,
+            charCounts: [s.text.length],
+          };
+          out.push(cur);
+        } else {
+          cur.text += ' ' + s.text;
+          cur.sentences.push(s);
+          cur.charCounts.push(s.text.length);
+        }
       }
     }
-    // Boundary flags on each chunk.
     for (let i = 0; i < out.length; i++) {
       const next = out[i + 1];
       out[i].isLastInPara = !next || next.paraIndex !== out[i].paraIndex;
@@ -197,12 +211,12 @@ const Player = (() => {
     return tts;
   }
   async function isVoiceDownloaded() {
-    try { await ensureLibLoaded(); const list = await tts.stored(); return list.includes(VOICE_ID); }
+    try { await ensureLibLoaded(); const list = await tts.stored(); return list.includes(voiceId); }
     catch { return false; }
   }
   async function downloadVoice(onProgress) {
     await ensureLibLoaded(onProgress);
-    await tts.download(VOICE_ID, (p) => {
+    await tts.download(voiceId, (p) => {
       if (p && p.total) onProgress && onProgress(p.loaded / p.total, 'Downloading voice…');
     });
     onProgress && onProgress(1, 'Done');
@@ -225,10 +239,24 @@ const Player = (() => {
     const was = moodEnabled;
     moodEnabled = !!on;
     if (was !== moodEnabled) {
+      // Rebuild chunks under the new mode.
+      chunks = buildChunks(sentences);
+      currentChunkIdx = chunkIdxForSentence(currentSentenceIdx);
       resetQueue();
       kickSynthesizer();
     }
   }
+
+  function setVoice(newVoiceId) {
+    if (!newVoiceId || newVoiceId === voiceId) return;
+    voiceId = newVoiceId;
+    resetQueue();
+    if (isPlaying) {
+      if (currentEl) currentEl.pause();
+      playCurrent();
+    }
+  }
+  function getVoice() { return voiceId; }
   function resetQueue() {
     for (const [, entry] of chunkQueue) { try { URL.revokeObjectURL(entry.url); } catch {} }
     chunkQueue = new Map();
@@ -257,9 +285,9 @@ const Player = (() => {
   // Synthesis (chunk-level, mood-aware, enhanced)
   // =========================================================================
   function trailingPauseMsFor(chunk) {
-    if (chunk.isLastInChapter) return moodEnabled ? 1500 : 650;
-    if (chunk.isLastInPara)    return moodEnabled ? 500  : 230;
-    return moodEnabled ? 160 : 90;
+    // User asked: no extra pause after paragraph.
+    if (chunk.isLastInChapter) return 400;    // small chapter breather only
+    return 60;                                // uniform inter-chunk gap
   }
 
   async function synthesizeChunk(idx) {
@@ -271,7 +299,7 @@ const Player = (() => {
     const params = Mood.paramsFor(mood);
     const scales = moodEnabled ? Mood.scalesFor(mood) : undefined;
     try {
-      const raw = await tts.predict({ text: chunk.text, voiceId: VOICE_ID, scales });
+      const raw = await tts.predict({ text: chunk.text, voiceId: voiceId, scales });
       const enhanced = await AudioUtils.enhanceWav(raw, {
         leadingPadMs: 10,
         trailingPadMs: 20,
@@ -525,12 +553,34 @@ const Player = (() => {
     };
   }
 
+  function chapterOfCurrent() {
+    const s = sentences[currentSentenceIdx];
+    return s ? s.chapterIndex : 0;
+  }
+  function jumpToChapterIndex(chapterIdx) {
+    const idx = sentences.findIndex(s => s.chapterIndex === chapterIdx);
+    if (idx >= 0) jumpToSentence(idx);
+  }
+  function nextChapter() { jumpToChapterIndex(chapterOfCurrent() + 1); }
+  function prevChapter() {
+    const c = chapterOfCurrent();
+    // If more than a few sentences into current chapter, jump to its start first.
+    const chapterStartIdx = sentences.findIndex(s => s.chapterIndex === c);
+    if (currentSentenceIdx - chapterStartIdx > 2) {
+      jumpToSentence(chapterStartIdx);
+    } else {
+      jumpToChapterIndex(c - 1);
+    }
+  }
+
   return {
     loadBook, ensureLibLoaded, isVoiceDownloaded, downloadVoice,
     play, pause, toggle, skipForward, skipBackward,
     jumpToSentence, jumpToParagraph, setSpeed, getSpeed,
     setSleepMinutes, setSleepEndOfChapter, cancelSleep,
-    getState, setMoodEnabled, hooks,
+    getState, setMoodEnabled, setVoice, getVoice,
+    nextChapter, prevChapter,
+    hooks,
     // test utilities
     splitTextIntoSentences,
     _buildChunks: buildChunks,

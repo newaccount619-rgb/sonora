@@ -4,8 +4,13 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="sonora">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="theme-color" content="#f4f4f1">
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" href="icons/icon-192.png" type="image/png">
   <title>sonora</title>
   <link rel="stylesheet" href="styles.css">
 </head>
@@ -63,8 +68,20 @@
     <div id="control-panel" class="control-panel">
       <!-- Chapter + progress (only when listening) -->
       <div id="audio-meta" class="audio-meta" hidden>
-        <p class="audio-chapter-label" id="audio-chapter-label">—</p>
-        <p class="audio-sentence-pos" id="audio-sentence-pos">—</p>
+        <button id="prev-chapter-btn" class="audio-chapter-nav" aria-label="Previous chapter">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="15 18 9 12 15 6"/>
+          </svg>
+        </button>
+        <div class="audio-meta-text">
+          <p class="audio-chapter-label" id="audio-chapter-label">—</p>
+          <p class="audio-sentence-pos" id="audio-sentence-pos">—</p>
+        </div>
+        <button id="next-chapter-btn" class="audio-chapter-nav" aria-label="Next chapter">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="9 18 15 12 9 6"/>
+          </svg>
+        </button>
       </div>
       <div id="audio-progress" class="audio-progress" hidden>
         <div class="audio-progress-bar"><div id="audio-progress-fill" class="audio-progress-fill"></div></div>
@@ -204,6 +221,17 @@
           <polyline points="9 18 15 12 9 6"/>
         </svg>
       </li>
+      <li class="menu-row" data-menu="storage">
+        <svg class="menu-row-icon" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <ellipse cx="12" cy="5" rx="9" ry="3"/>
+          <path d="M3 5v14a9 3 0 0 0 18 0V5"/>
+          <path d="M3 12a9 3 0 0 0 18 0"/>
+        </svg>
+        <span class="menu-row-label">Storage</span>
+        <svg class="menu-row-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="9 18 15 12 9 6"/>
+        </svg>
+      </li>
     </ul>
   </div>
 
@@ -280,7 +308,7 @@
     </div>
   </div>
 
-  <!-- Speed sheet -->
+  <!-- Speed sheet (slider) -->
   <div id="speed-sheet" class="sheet" hidden>
     <div class="sheet-handle" aria-hidden="true"></div>
     <div class="sheet-head">
@@ -291,12 +319,18 @@
         </svg>
       </button>
     </div>
-    <div class="speed-chips">
-      <button class="speed-chip" data-speed="0.8">0.8×</button>
-      <button class="speed-chip" data-speed="1.0">1.0×</button>
-      <button class="speed-chip" data-speed="1.2">1.2×</button>
-      <button class="speed-chip" data-speed="1.5">1.5×</button>
-      <button class="speed-chip" data-speed="1.8">1.8×</button>
+    <div class="slider-row">
+      <span class="slider-label-l">0.5×</span>
+      <input id="speed-slider" type="range" min="0.5" max="2.0" step="0.05" value="1.0" class="sonora-slider">
+      <span class="slider-label-r">2.0×</span>
+    </div>
+    <div class="slider-value" id="speed-slider-value">1.0×</div>
+    <div class="speed-quickchips">
+      <button class="speed-quick" data-speed="0.8">0.8</button>
+      <button class="speed-quick" data-speed="1.0">1.0</button>
+      <button class="speed-quick" data-speed="1.2">1.2</button>
+      <button class="speed-quick" data-speed="1.5">1.5</button>
+      <button class="speed-quick" data-speed="1.8">1.8</button>
     </div>
   </div>
 
@@ -314,7 +348,7 @@
     <p class="sheet-empty">Coming soon.</p>
   </div>
 
-  <!-- Voice picker sheet (placeholder) -->
+  <!-- Voice picker sheet (real) -->
   <div id="voice-picker-sheet" class="sheet" hidden>
     <div class="sheet-handle" aria-hidden="true"></div>
     <div class="sheet-head">
@@ -325,18 +359,26 @@
         </svg>
       </button>
     </div>
-    <ul class="voice-list">
-      <li class="voice-item is-active">
-        <div class="voice-info"><p class="voice-name">Amy</p><p class="voice-meta">US English · currently installed</p></div>
-      </li>
-      <li class="voice-item muted">
-        <div class="voice-info"><p class="voice-name">Ryan</p><p class="voice-meta">US English · available (coming soon)</p></div>
-      </li>
-      <li class="voice-item muted">
-        <div class="voice-info"><p class="voice-name">Alan</p><p class="voice-meta">UK English · available (coming soon)</p></div>
-      </li>
-    </ul>
-    <p class="sheet-empty">Voice switching lands in a later update.</p>
+    <p class="voice-intro">Each voice is a one-time ~60 MB download that stays on your phone.</p>
+    <ul id="voice-list" class="voice-list"></ul>
+  </div>
+
+  <!-- Storage sheet -->
+  <div id="storage-sheet" class="sheet" hidden>
+    <div class="sheet-handle" aria-hidden="true"></div>
+    <div class="sheet-head">
+      <h3 class="sheet-title">Storage</h3>
+      <button class="icon-btn close-sheet-btn" aria-label="Close">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/>
+        </svg>
+      </button>
+    </div>
+    <p class="storage-summary" id="storage-summary">—</p>
+    <h4 class="storage-section-h">Books</h4>
+    <ul id="storage-books" class="storage-list"></ul>
+    <h4 class="storage-section-h">Voices</h4>
+    <ul id="storage-voices" class="storage-list"></ul>
   </div>
 
   <!-- Text/theme sheet (placeholder) -->
@@ -364,5 +406,14 @@
   <script src="https://cdn.jsdelivr.net/npm/onnxruntime-web@1.18.0/dist/ort.min.js"></script>
   <script src="player.js"></script>
   <script src="app.js"></script>
+  <script>
+    // Register service worker for offline / install.
+    if ('serviceWorker' in navigator) {
+      window.addEventListener('load', () => {
+        navigator.serviceWorker.register('sw.js').catch(err =>
+          console.warn('SW registration failed:', err));
+      });
+    }
+  </script>
 </body>
 </html>
